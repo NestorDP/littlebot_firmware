@@ -2,3 +2,9 @@ Firmware Architecture
 =====================
 
 Description of the Littlebot firmware architecture and its main components.
+
+.. toctree::
+  :maxdepth: 1
+
+  oop_abstraction_audit
+  c_abstraction_standard
