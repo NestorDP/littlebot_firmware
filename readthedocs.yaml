@@ -1,0 +1,36 @@
+
+# Read the Docs configuration file
+# https://docs.readthedocs.com/platform/latest/config-file/v2.html
+
+version: 2
+
+# Build environment
+build:
+  os: ubuntu-26.04
+  tools:
+    python: "3.12"
+
+  # System dependencies required by Doxygen
+  apt_packages:
+    - doxygen
+    - graphviz
+
+  jobs:
+    # Initialize firmware Git submodules
+    post_checkout:
+      - git submodule update --init --recursive
+
+    # Generate Doxygen XML before the Sphinx build
+    pre_build:
+      - doxygen docs/Doxyfile
+
+# Sphinx configuration
+sphinx:
+  configuration: docs/conf.py
+  builder: html
+  fail_on_warning: true
+
+# Python dependencies
+python:
+  install:
+    - requirements: docs/requirements.txt
