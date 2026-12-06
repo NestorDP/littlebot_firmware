@@ -24,8 +24,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "littlebot_drivers/motor.h"
-#include "littlebot_drivers/encoder.h"
+#include "littlebot_hal/hardware_driver/motor.h"
+#include "littlebot_hal/hardware_driver/encoder.h"
 
 typedef struct MotorWrapperClass MotorWrapper;
 

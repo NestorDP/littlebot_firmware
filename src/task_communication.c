@@ -52,7 +52,7 @@ extern QueueHandle_t g_pStatusPosRightQueue;
 
 extern xSemaphoreHandle g_pUartLoggerSemaphore;
 
-extern SerialWrapper console;
+// extern SerialWrapper console;
 
 static void CommunicationTask(void *pvParameters) {
   (void)pvParameters; /* Unused parameter */
@@ -73,8 +73,8 @@ static void CommunicationTask(void *pvParameters) {
   ui32WakeTime = xTaskGetTickCount();
 
   /* Resource to stablish the serial communication */
-  SerialWrapper bluetooth;
-  SerialWrapperConstructor(&bluetooth, 115200, DATA_STREAM);
+//   SerialWrapper bluetooth;
+//   SerialWrapperConstructor(&bluetooth, 115200, DATA_STREAM);
 
   /* Protobuf variables */
   static littlebot_Wheels wheels_pb_msg = littlebot_Wheels_init_zero;
@@ -82,7 +82,7 @@ static void CommunicationTask(void *pvParameters) {
 
   /* Initialize Communication Task */
   xSemaphoreTake(g_pUartLoggerSemaphore, portMAX_DELAY);
-  console.Printf("Communication task started\n");
+//   console.Printf("Communication task started\n");
   xSemaphoreGive(g_pUartLoggerSemaphore);
   
   /* Wait for motor controllers to start */
@@ -110,7 +110,7 @@ static void CommunicationTask(void *pvParameters) {
     wheels_pb_msg.side[RIGHT].status_position = wheels_data.right.status_position;
 
     /* Receive message from serial and process requests */
-    bluetooth.Read(rx_msg);
+    // bluetooth.Read(rx_msg);
 
     /* Check if the receive buffer is not empty */
     if (rx_msg[0] != '\0' && strlen(rx_msg) > 0) {
@@ -126,7 +126,7 @@ static void CommunicationTask(void *pvParameters) {
 					sizeof(tx_msg)-1);
                 if (pb_encode(&output_stream, littlebot_Wheels_fields, &wheels_pb_msg)) {
                     tx_msg[0] = 'S';  /* Add status response identifier */
-                    bluetooth.Write(tx_msg, output_stream.bytes_written + 1);  /* +1 for the 'S' */
+                    // bluetooth.Write(tx_msg, output_stream.bytes_written + 1);  /* +1 for the 'S' */
                 }
                 break;
 			} 
@@ -151,7 +151,7 @@ static void CommunicationTask(void *pvParameters) {
 					} else {
 						/* Decoding failed */
 						xSemaphoreTake(g_pUartLoggerSemaphore, portMAX_DELAY);
-						console.Printf("Protobuf decoding failed\n");
+						// console.Printf("Protobuf decoding failed\n");
 						xSemaphoreGive(g_pUartLoggerSemaphore);
 					}
 				}
@@ -161,7 +161,7 @@ static void CommunicationTask(void *pvParameters) {
             default: {
                 /* Unknown command */
                 xSemaphoreTake(g_pUartLoggerSemaphore, portMAX_DELAY);
-                console.Printf("Unknown command received\n");
+                // console.Printf("Unknown command received\n");
                 xSemaphoreGive(g_pUartLoggerSemaphore);
                 break;
 			}

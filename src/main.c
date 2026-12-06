@@ -38,13 +38,13 @@
 #include "semphr.h"
 #include "task.h"
 
-#include "littlebot_drivers/motor.h" /* To use motor macros */
-#include "littlebot_firmware/serial_wrapper.h"
+#include "littlebot_hal/hardware_driver/motor.h" /* To use motor macros */
+// #include "littlebot_firmware/serial_wrapper.h"
 #include "littlebot_firmware/task_motor_controller.h"
 #include "littlebot_firmware/task_communication.h"
 #include "littlebot_firmware/priorities.h"
 
-SerialWrapper console;
+// SerialWrapper console;
 
 /* The mutex that protects concurrent access of UART from multiple tasks. */
 xSemaphoreHandle g_pUartLoggerSemaphore;
@@ -69,7 +69,7 @@ void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName) {
      * this loop.
      */
     xTask;
-    console.Printf(pcTaskName);
+    // console.Printf(pcTaskName);
 
     while(1) {}
 }
@@ -93,8 +93,8 @@ int main(void) {
     /* Create semaphore to protect the serial port used in logging. */
     g_pUartLoggerSemaphore = xSemaphoreCreateMutex();
 
-    SerialWrapperConstructor(&console, 115200, DEBUG_CONSOLE);
-    console.Printf("LittleBot starting...\n");
+    // SerialWrapperConstructor(&console, 115200, DEBUG_CONSOLE);
+    // console.Printf("LittleBot starting...\n");
 
     /* Create the COMMUNICATION task. */
     if(CommunicationTaskInit() != 0) {
@@ -118,6 +118,6 @@ int main(void) {
      * forever.
      */
     while(1) {
-        console.Printf("Scheduler returned unexpectedly\n");
+        // console.Printf("Scheduler returned unexpectedly\n");
     }
 }

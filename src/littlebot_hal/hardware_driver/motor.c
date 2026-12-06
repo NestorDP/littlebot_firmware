@@ -19,7 +19,7 @@
  * SOFTWARE.
  */
 
-#include "littlebot_drivers/motor.h"
+#include "littlebot_hal/hardware_driver/motor.h"
 
 void MotorConfigure(void){
   /* Configure PWM */

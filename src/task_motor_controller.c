@@ -35,7 +35,7 @@ extern QueueHandle_t g_pStatusPosRightQueue;
 
 extern xSemaphoreHandle g_pUartLoggerSemaphore;
 
-extern SerialWrapper console;
+// extern SerialWrapper console;
 
 const uint8_t side_left = LEFT;
 const uint8_t side_right = RIGHT;
@@ -63,11 +63,11 @@ static void vTaskMotorController(void *pvParameters) {
 
 	if (*side_motor == 0) {
 		xSemaphoreTake(g_pUartLoggerSemaphore, portMAX_DELAY);
-		console.Printf("Left Motor Controller task started\n");
+		// console.Printf("Left Motor Controller task started\n");
 		xSemaphoreGive(g_pUartLoggerSemaphore);
 	} else {
 		xSemaphoreTake(g_pUartLoggerSemaphore, portMAX_DELAY);
-		console.Printf("Right Motor Controller task started\n");
+		// console.Printf("Right Motor Controller task started\n");
 		xSemaphoreGive(g_pUartLoggerSemaphore);
 	}
 	

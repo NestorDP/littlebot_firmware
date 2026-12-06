@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "littlebot_drivers/encoder.h"
+#include "littlebot_hal/hardware_driver/encoder.h"
 
 void EncoderInit(void) {
     EncoderRightConfigure();
