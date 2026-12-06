@@ -1,0 +1,87 @@
+---
+# Littlebot Firmware
+# Static analysis configuration
+# Version: 0.1
+# Target: Clang-Tidy 18
+# MISRA C-oriented development
+
+# Static analysis checks
+Checks: >
+  -*,
+
+  clang-diagnostic-*,
+  clang-analyzer-core.*,
+  clang-analyzer-deadcode.*,
+  clang-analyzer-security.*,
+  clang-analyzer-unix.*,
+  clang-analyzer-valist.*,
+
+  bugprone-assert-side-effect,
+  bugprone-assignment-in-if-condition,
+  bugprone-branch-clone,
+  bugprone-chained-comparison,
+  bugprone-inc-dec-in-conditions,
+  bugprone-macro-parentheses,
+  bugprone-macro-repeated-side-effects,
+  bugprone-misplaced-widening-cast,
+  bugprone-multiple-statement-macro,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-memory-comparison,
+  bugprone-suspicious-memset-usage,
+  bugprone-suspicious-semicolon,
+  bugprone-switch-missing-default-case,
+  bugprone-too-small-loop-variable,
+
+  cert-err33-c,
+  cert-flp30-c,
+  cert-msc30-c,
+
+  cppcoreguidelines-init-variables,
+  llvm-header-guard,
+  
+  misc-definitions-in-headers,
+  misc-include-cleaner,
+  misc-no-recursion,
+  misc-redundant-expression,
+
+  readability-braces-around-statements,
+  readability-duplicate-include,
+  readability-identifier-naming,
+  readability-inconsistent-declaration-parameter-name,
+  readability-isolate-declaration,
+  readability-misleading-indentation,
+  readability-uppercase-literal-suffix
+
+# Warning policy
+WarningsAsErrors: ''
+
+# Header filtering
+HeaderFilterRegex: '(^|/)include/littlebot_hal/.*'
+SystemHeaders: false
+
+# Formatting configuration
+FormatStyle: file
+
+# Individual check configuration
+CheckOptions:
+
+  # Compound statements
+  readability-braces-around-statements.ShortStatementLines: '0'
+
+  # Function naming
+  readability-identifier-naming.FunctionCase: CamelCase
+  readability-identifier-naming.FunctionIgnoredRegexp: '^(main|[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*)$'
+
+  # Variable naming
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.MemberCase: lower_case
+
+  # Type naming
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.TypedefCase: CamelCase
+
+  # Constants and macros
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
