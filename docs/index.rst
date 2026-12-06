@@ -13,3 +13,4 @@ and software interfaces of the Littlebot differential-drive robot.
    getting_started/index
    architecture/index
    api/index
+   verification/index
