@@ -84,7 +84,7 @@ of depending unnecessarily on global variables or hidden hardware
 state.
 
 3.3. Explicit Lifecycle
-~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~
 
 Each stateful component shall define how it is initialized and, where
 applicable, deinitialized.
@@ -119,7 +119,7 @@ Function pointers shall not be introduced merely to make conventional
 module functions resemble methods of an object-oriented language.
 
 3.6. Analyzability
-~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
 
 The implementation shall favor constructs that make control flow,
 dependencies, data ownership, and error handling easy to understand.
@@ -257,7 +257,7 @@ the complete control algorithm, numerical limits, and any required
 anti-windup or output-saturation behavior.
 
 4.1.3. Requirements
-^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^
 
 Modules following Pattern A shall:
 
@@ -376,7 +376,7 @@ The generic interface should validate the instance, operations table,
 and required function pointers before dispatching an operation.
 
 4.2.3. Requirements
-^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^
 
 Modules following Pattern B shall:
 
@@ -424,27 +424,29 @@ on unrelated modules.
 
 The following naming conventions shall be used consistently.
 
-+-----------------------------+------------------------------------------+
-| Element                     | Naming convention                        |
-+=============================+==========================================+
-| Instance structure         | ``ModuleName_t``                         |
-+-----------------------------+------------------------------------------+
-| Status enumeration         | ``ModuleNameStatus_t``                   |
-+-----------------------------+------------------------------------------+
-| Parameters structure       | ``ModuleNameParameters_t``               |
-+-----------------------------+------------------------------------------+
-| Operations structure       | ``ModuleNameOps_t``                      |
-+-----------------------------+------------------------------------------+
-| Initialization function    | ``ModuleName_Init``                      |
-+-----------------------------+------------------------------------------+
-| Deinitialization function  | ``ModuleName_Deinit``                    |
-+-----------------------------+------------------------------------------+
-| Update operation           | ``ModuleName_Update``                    |
-+-----------------------------+------------------------------------------+
-| Read operation             | ``ModuleName_Read``                      |
-+-----------------------------+------------------------------------------+
-| Write operation            | ``ModuleName_Write``                     |
-+-----------------------------+------------------------------------------+
+.. list-table::
+   :header-rows: 1
+
+   * - Element
+     - Naming convention
+   * - Instance structure
+     - ``ModuleName_t``
+   * - Status enumeration
+     - ``ModuleNameStatus_t``
+   * - Parameters structure
+     - ``ModuleNameParameters_t``
+   * - Operations structure
+     - ``ModuleNameOps_t``
+   * - Initialization function
+     - ``ModuleName_Init``
+   * - Deinitialization function
+     - ``ModuleName_Deinit``
+   * - Update operation
+     - ``ModuleName_Update``
+   * - Read operation
+     - ``ModuleName_Read``
+   * - Write operation
+     - ``ModuleName_Write``
 
 Public functions and types shall use the module prefix to avoid naming
 collisions and clarify ownership.
@@ -719,29 +721,27 @@ The verification strategy shall be documented for each module.
 The following table provides an initial mapping of the existing
 firmware components to the proposed abstraction patterns.
 
-+-------------------------+----------------------+--------------------------+
-| Component               | Proposed pattern    | Rationale                |
-+=========================+======================+==========================+
-| ``PidController``       | Pattern A            | Stateful control         |
-|                         |                      | algorithm with a fixed   |
-|                         |                      | implementation.          |
-+-------------------------+----------------------+--------------------------+
-| ``MotorWrapper``        | Pattern A            | Stateful motor interface |
-|                         |                      | with no established need |
-|                         |                      | for runtime substitution.|
-+-------------------------+----------------------+--------------------------+
-| ``SerialWrapper``       | Pattern B            | Potentially interchangeable|
-|                         |                      | serial implementations   |
-|                         |                      | and transport backends.  |
-+-------------------------+----------------------+--------------------------+
-| Motor and encoder       | Conventional C API   | Hardware driver          |
-| drivers                 |                      | interfaces should remain |
-|                         |                      | direct and explicit.     |
-+-------------------------+----------------------+--------------------------+
-| Motor and communication| Explicit task        | Task-specific state and  |
-| tasks                   | context              | dependencies should be   |
-|                         |                      | grouped and owned clearly.|
-+-------------------------+----------------------+--------------------------+
+.. list-table::
+   :header-rows: 1
+
+   * - Component
+     - Proposed pattern
+     - Rationale
+   * - ``PidController``
+     - Pattern A
+     - Stateful control algorithm with a fixed implementation.
+   * - ``MotorWrapper``
+     - Pattern A
+     - Stateful motor interface with no established need for runtime substitution.
+   * - ``SerialWrapper``
+     - Pattern B
+     - Potentially interchangeable serial implementations and transport backends.
+   * - Motor and encoder drivers
+     - Conventional C API
+     - Hardware driver interfaces should remain direct and explicit.
+   * - Motor and communication tasks
+     - Explicit task context
+     - Task-specific state and dependencies should be grouped and owned clearly.
 
 This mapping is preliminary and shall be reviewed during implementation.
 

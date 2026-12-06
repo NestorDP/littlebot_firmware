@@ -42,7 +42,7 @@ refactored modules. Those decisions belong to the subsequent design activity.
 --------
 
 2.1 Included modules
-~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~
 
 The audit covers the following firmware components:
 
@@ -115,7 +115,7 @@ The audit uses a qualitative inspection approach based on the following
 criteria.
 
 3.1 Abstraction structure
-~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Evaluate how structures, function pointers, and context pointers are used
 to represent an object-like software component.
@@ -156,7 +156,7 @@ The review considers:
 * Data consistency and concurrency concerns.
 
 3.4 Dependency management
-~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Evaluate dependencies between abstraction modules and hardware-specific
 implementations.

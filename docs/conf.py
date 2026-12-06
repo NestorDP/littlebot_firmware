@@ -29,7 +29,11 @@ breathe_default_project = "littlebot_firmware"
 # Sphinx configuration
 exclude_patterns = [
     "_build",
+    "html",
     "xml",
+    "latex",
+    "man",
+    "rtf",
 ]
 
 html_theme = "sphinx_rtd_theme"
