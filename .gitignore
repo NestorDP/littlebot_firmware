@@ -113,4 +113,14 @@ docs/rtf/
 docs/xml/
 docs/_build/
 
+# Build artifacts
+/build/
+/obj/
+
+# Compilation database
+/compile_commands.json
+
+# Static analysis reports
+/analysis/
+
 # End of https://www.toptal.com/developers/gitignore/api/c,c++,visualstudiocode
