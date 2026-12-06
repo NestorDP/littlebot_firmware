@@ -39,6 +39,10 @@ CLANG_FORMAT ?= clang-format
 CLANG_TIDY   ?= clang-tidy
 BEAR         ?= bear
 
+# Coverage tools
+GCOV  ?= gcov
+GCOVR ?= gcovr
+
 # Documentation configuration
 # -----------------------------
 DOXYGEN        ?= doxygen
@@ -111,6 +115,32 @@ UNITY_CFLAGS += -fsanitize=address,undefined
 UNITY_CFLAGS += -fno-omit-frame-pointer
 UNITY_CFLAGS += -fno-sanitize-recover=all
 endif
+
+# Coverage configuration
+# -----------------------------
+TEST_COVERAGE ?= 0
+
+COVERAGE_BUILD_DIR := build/coverage
+COVERAGE_REPORT_DIR := $(COVERAGE_BUILD_DIR)/reports
+
+COVERAGE_LINE_MIN ?= 100
+COVERAGE_BRANCH_MIN ?= 100
+
+# Coverage compilation flags
+# -----------------------------
+ifeq ($(TEST_COVERAGE),1)
+HOST_CFLAGS += --coverage
+HOST_CFLAGS += -fprofile-abs-path
+
+HOST_LDFLAGS += --coverage
+
+UNITY_CFLAGS += --coverage
+UNITY_CFLAGS += -fprofile-abs-path
+endif
+
+COVERAGE_FLAGS := --root .
+COVERAGE_FLAGS += --gcov-executable $(GCOV)
+COVERAGE_FLAGS += --filter '^src/littlebot_hal/interface/serial_port\.c$$'
 
 # Project configuration
 # ---------------------
@@ -560,6 +590,57 @@ test-clean:
 test-rebuild:
 	$(MAKE) test-clean
 	$(MAKE) test
+
+# Code coverage
+# -----------------------------
+
+.PHONY: coverage
+.PHONY: coverage-build
+.PHONY: coverage-run
+.PHONY: coverage-report
+.PHONY: coverage-check
+.PHONY: coverage-clean
+.PHONY: coverage-view
+
+coverage:
+	$(MAKE) coverage-clean
+	$(MAKE) coverage-run
+	$(MAKE) coverage-report
+
+coverage-build:
+	$(MAKE) test-build \
+		TEST_BUILD_DIR=$(COVERAGE_BUILD_DIR) \
+		TEST_COVERAGE=1 \
+		TEST_SANITIZE=0
+
+coverage-run: coverage-build
+	find $(COVERAGE_BUILD_DIR) -name '*.gcda' -delete
+	$(MAKE) test-run \
+		TEST_BUILD_DIR=$(COVERAGE_BUILD_DIR) \
+		TEST_COVERAGE=1 \
+		TEST_SANITIZE=0
+
+coverage-report:
+	mkdir -p $(COVERAGE_REPORT_DIR)
+	$(GCOVR) $(COVERAGE_FLAGS) \
+		$(COVERAGE_BUILD_DIR) \
+		--print-summary \
+		--html-details $(COVERAGE_REPORT_DIR)/index.html \
+		--xml $(COVERAGE_REPORT_DIR)/coverage.xml \
+		--xml-pretty
+
+coverage-check:
+	$(GCOVR) $(COVERAGE_FLAGS) \
+		$(COVERAGE_BUILD_DIR) \
+		--fail-under-line $(COVERAGE_LINE_MIN) \
+		--fail-under-branch $(COVERAGE_BRANCH_MIN)
+
+coverage-clean:
+	rm -rf $(COVERAGE_BUILD_DIR)
+
+coverage-view:
+	$(BROWSER) $(COVERAGE_REPORT_DIR)/index.html
+
 
 # Code quality verification
 # -----------------------------
