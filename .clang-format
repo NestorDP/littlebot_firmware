@@ -1,0 +1,64 @@
+---
+# Littlebot Firmware
+# MISRA C-oriented coding style configuration
+
+# Language and base style
+Language: Cpp
+BasedOnStyle: LLVM
+
+# Brace style
+BreakBeforeBraces: Attach
+InsertBraces: true
+
+# Indentation
+IndentWidth: 4
+ContinuationIndentWidth: 4
+TabWidth: 4
+UseTab: Never
+IndentCaseLabels: true
+IndentCaseBlocks: false
+
+# Line formatting
+ColumnLimit: 100
+MaxEmptyLinesToKeep: 1
+
+# Control statements
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+
+# Function formatting
+AllowShortFunctionsOnASingleLine: None
+BinPackArguments: false
+BinPackParameters: false
+AlignAfterOpenBracket: BlockIndent
+
+# Pointer declarations
+PointerAlignment: Right
+DerivePointerAlignment: false
+
+# Whitespace
+SpaceBeforeParens: ControlStatements
+SpaceBeforeAssignmentOperators: true
+SpaceAfterCStyleCast: false
+SpacesInContainerLiterals: false
+
+# Alignment
+AlignConsecutiveAssignments: None
+AlignConsecutiveDeclarations: None
+AlignTrailingComments: true
+
+# Include directives
+SortIncludes: Never
+IncludeBlocks: Preserve
+
+# Preprocessor directives
+IndentPPDirectives: None
+
+# Documentation comments
+ReflowComments: false
+
+# Preserve explicit language constructs
+RemoveBracesLLVM: false
+RemoveParentheses: Leave
