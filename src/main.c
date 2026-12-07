@@ -63,12 +63,14 @@ void
 __error__(char *pcFilename, uint32_t ui32Line){}
 #endif
 
+
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName) {
     /* This function can not return, so loop forever.  Interrupts are disabled
      * on entry to this function, so no processor interrupts will interrupt
      * this loop.
      */
-    xTask;
+    (void)xTask;
+    (void)pcTaskName;
     // console.Printf(pcTaskName);
 
     while(1) {}
