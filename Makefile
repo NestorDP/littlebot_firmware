@@ -280,12 +280,18 @@ PROTO_FILES := $(wildcard $(SRC_DIR)/*.proto)
 PROTO_SOURCES := $(PROTO_FILES:.proto=.pb.c)
 PROTO_HEADERS := $(PROTO_FILES:.proto=.pb.h)
 
-.PHONY: proto
+.PHONY: proto proto_clean proto_rebuild
 
 proto: $(PROTO_SOURCES) $(PROTO_HEADERS)
 
 %.pb.c %.pb.h &: %.proto
 	$(PROTOC) --nanopb_out=. $<
+
+proto_clean:
+	$(RM) $(PROTO_SOURCES) $(PROTO_HEADERS)
+
+proto_rebuild: proto_clean
+	$(MAKE) proto
 
 # Project source files
 # -----------------------------
