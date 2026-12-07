@@ -1,0 +1,15 @@
+# Littlebot Firmware - Python dependencies
+# Development environment: Python 3.12
+# Install: python -m pip install -r requirements.txt
+
+# Protocol Buffers generation
+# nanopb 0.4.9.3 is provided by the Git submodule.
+# Validated generator startup with protoc 3.21.12.
+protobuf==4.21.12
+
+# Documentation
+sphinx==9.1.1
+breathe==4.36.0
+
+# Verification and coverage
+gcovr==8.9
