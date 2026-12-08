@@ -503,13 +503,35 @@ size: $(ELF_IMAGE)
 # -----------------------------
 FORMAT_FILES := $(PROJECT_SOURCES) $(PROJECT_HEADERS)
 
-.PHONY: format format-check
+.PHONY: format format-check format-check-file format-file
 
 format:
 	$(CLANG_FORMAT) -i $(FORMAT_FILES)
 
 format-check:
 	$(CLANG_FORMAT) --dry-run --Werror $(FORMAT_FILES)
+
+format-check-file:
+	@if [ -z "$(FILE)" ]; then \
+	    echo "Usage: make format-check-file FILE=<path>"; \
+	    exit 1; \
+	fi
+	@if [ ! -f "$(FILE)" ]; then \
+	    echo "Error: file not found: $(FILE)"; \
+	    exit 1; \
+	fi
+	$(CLANG_FORMAT) --dry-run --Werror "$(FILE)"
+
+format-file:
+	@if [ -z "$(FILE)" ]; then \
+	    echo "Usage: make format-file FILE=<path>"; \
+	    exit 1; \
+	fi
+	@if [ ! -f "$(FILE)" ]; then \
+	    echo "Error: file not found: $(FILE)"; \
+	    exit 1; \
+	fi
+	$(CLANG_FORMAT) -i "$(FILE)"
 
 # Compilation database
 # -----------------------------
