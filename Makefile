@@ -34,6 +34,8 @@ OBJCOPY   := $(TOOLCHAIN)objcopy
 AR        := $(TOOLCHAIN)ar
 SIZE      := $(TOOLCHAIN)size
 
+ARM_SYSROOT := $(shell $(CC) -print-sysroot)
+
 # Development tools
 CLANG_FORMAT ?= clang-format
 CLANG_TIDY   ?= clang-tidy
@@ -545,6 +547,13 @@ compile-db:
 
 # Static analysis
 # -----------------------------
+
+CLANG_TIDY_FLAGS := -p .
+CLANG_TIDY_FLAGS += --extra-arg=--target=arm-none-eabi
+CLANG_TIDY_FLAGS += --extra-arg=--sysroot=$(ARM_SYSROOT)
+CLANG_TIDY_FLAGS += --extra-arg=-isystem
+CLANG_TIDY_FLAGS += --extra-arg=$(ARM_SYSROOT)/include
+
 TIDY_FLAGS ?=
 
 .PHONY: tidy tidy-config tidy-file
@@ -554,12 +563,12 @@ tidy-config:
 
 tidy:
 	@test -s $(COMPILE_DB) || { echo "Run 'make compile-db' first."; exit 1; }
-	$(CLANG_TIDY) -p . $(TIDY_FLAGS) $(PROJECT_SOURCES)
+	$(CLANG_TIDY) -p . $(TIDY_FLAGS) $(CLANG_TIDY_FLAGS) $(PROJECT_SOURCES)
 
 tidy-file:
 	@test -n "$(FILE)" || { echo "Specify FILE=<source-file>"; exit 1; }
 	@test -s $(COMPILE_DB) || { echo "Run 'make compile-db' first."; exit 1; }
-	$(CLANG_TIDY) -p . $(TIDY_FLAGS) $(FILE)
+	$(CLANG_TIDY) -p . $(TIDY_FLAGS) $(CLANG_TIDY_FLAGS) $(FILE)
 
 # Unit testing targets
 # -----------------------------
