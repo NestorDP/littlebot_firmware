@@ -9,4 +9,5 @@ Description of the Littlebot firmware architecture and its main components.
   oop_abstraction_audit
   c_abstraction_standard
   serial_port_contract
+  pwm_driver_contract
   ADR-FW001
