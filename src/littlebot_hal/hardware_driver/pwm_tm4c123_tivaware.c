@@ -173,11 +173,26 @@ static void ConfigureGeneratorSynchronization(void) {
  */
 
 /**
- * @brief Calculates the pulse width for a given period and duty cycle.
+ * @brief Calculates the nearest realizable PWM pulse width.
  *
- * @param period_ticks The total number of timer ticks in the PWM period.
- * @param duty_cycle The duty cycle as a fraction (0.0 to 1.0).
- * @return The pulse width in timer ticks.
+ * Quantizes the requested duty cycle according to the two-tick pulse-width granularity of the
+ * up/down counting mode.
+ *
+ * @details Double-precision intermediate arithmetic is intentionally used to reduce rounding
+ * errors near quantization boundaries and preserve the rounding policy defined by PWM-DUTY-007.
+ *
+ * The arithmetic representation shall only be optimized after execution-time characterization and
+ * verification of numerical equivalence.
+ *
+ * @param period_ticks The configured PWM period in ticks.
+ * @param duty_cycle The normalized duty-cycle command.
+ *
+ * @return The quantized pulse width in PWM clock ticks.
+ *
+ * @pre period_ticks is a supported even period.
+ * @pre duty_cycle is finite and within [0.0, 1.0].
+ *
+ * @see PWM-DUTY-007
  */
 static uint32_t CalculatePulseWidth(uint32_t period_ticks, float duty_cycle) {
     uint32_t half_period = period_ticks / 2U;
