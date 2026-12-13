@@ -3,21 +3,22 @@
 PWM Driver Contract
 ===================
 
-.. list-table:: Document identification
-   :widths: 30 70
-
-   * - Component
-     - ``pwm_tm4c123_tivaware``
+.. list-table::
+   :header-rows: 1
+   :widths: 15 25 60
+  
    * - Version
-     - 0.1
-   * - Status
-     - Proposed baseline; pending review and hardware verification
-   * - Project
-     - Littlebot Firmware
-   * - Layer
-     - Hardware abstraction layer / hardware drivers
-   * - Abstraction
-     - Pattern A: stateful C module
+     - Date
+     - Description
+   * - 0.1
+     - Initial revision
+     - Initial PWM driver contract.
+   * - 0.2
+     - 2026-12-13
+     - Extended the period, frequency and duty-cycle
+       numerical models. Established analytical reference
+       values and quantization error bounds as part of
+       RV-PWM-004.
 
 Purpose and scope
 -----------------
@@ -61,10 +62,15 @@ Hardware allocation
      - Active high at the PWM pin (proposed; verify on target)
 
 The motor allocations are system-level wiring information, not driver
-semantics. The period is expressed in the units accepted by the TivaWare
-period API. Its valid range, granularity and conversion to physical time
-shall be established from the applicable device and TivaWare documentation
-before implementation. The legacy value is not a verified frequency claim.
+semantics. The period is expressed in PWM clock ticks, consistent with
+the TivaWare period API for up/down counting mode.
+
+The supported period range, granularity and conversion to physical time
+are defined in the numerical model presented in this contract.
+
+The nominal legacy period of 25000 ticks is a configuration reference,
+not a verified physical frequency. The actual frequency depends on the
+system clock and PWM clock divider and shall be confirmed on target.
 
 Architecture and ownership
 --------------------------
@@ -229,14 +235,42 @@ Initialization and configuration
 Supported period range
 ~~~~~~~~~~~~~~~~~~~~~~
 
-The PWM generator operates in up/down counting mode using
-a 16-bit load register.
+The PWM generator operates in up/down counting mode using a
+16-bit load register. The counter traverses the interval from
+zero to the configured load value and then returns to zero.
 
-The requested period is related to the load register by:
+Let :math:`P` denote the configured PWM period in clock ticks
+and :math:`L` denote the value of the generator load register.
+
+The relationship between the configured period and the load
+register is:
 
 .. math::
 
-   P = 2 \times LOAD
+   P = 2L
+
+Consequently:
+
+.. math::
+
+   L = \frac{P}{2}
+
+Since the load register is 16 bits wide, its maximum
+representable value is:
+
+.. math::
+
+   L_{\max} = 2^{16} - 1 = 65535
+
+The maximum representable period in up/down counting mode is:
+
+.. math::
+
+   P_{\max} = 2(2^{16} - 1) = 131070
+
+The minimum supported period is four ticks, corresponding to
+a load value of two. This ensures that at least one interior
+duty-cycle value is representable.
 
 The supported period shall satisfy:
 
@@ -244,15 +278,82 @@ The supported period shall satisfy:
 
    4 \leq P \leq 131070
 
-The period shall be an even integer. Odd periods and
-periods outside the supported range shall be rejected
-before any hardware configuration is performed.
+and:
 
-The minimum period of four ticks ensures that at least
-one interior duty-cycle value is representable.
+.. math::
 
-The maximum period corresponds to the maximum value of
-the 16-bit load register.
+   P \bmod 2 = 0
+
+Therefore, the set of supported periods is:
+
+.. math::
+
+   P \in \{4, 6, 8, \ldots, 131068, 131070\}
+
+Odd periods and periods outside the supported range SHALL
+be rejected before any hardware configuration is performed,
+in accordance with PWM-CFG-002.
+
+This range describes numerical representability by the
+selected PWM configuration. It does not establish the
+operating frequency limits of the external motor driver.
+
+PWM frequency and period
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Let :math:`f_{\mathrm{SYSCLK}}` denote the system clock
+frequency and :math:`N_{\mathrm{DIV}}` denote the configured
+PWM clock division factor.
+
+The PWM clock frequency is:
+
+.. math::
+
+   f_{\mathrm{PWMCLK}} =
+   \frac{f_{\mathrm{SYSCLK}}}{N_{\mathrm{DIV}}}
+
+The duration of one PWM clock tick is:
+
+.. math::
+
+   T_{\mathrm{tick}} =
+   \frac{1}{f_{\mathrm{PWMCLK}}}
+
+The physical PWM period is:
+
+.. math::
+
+   T_{\mathrm{PWM}} =
+   P T_{\mathrm{tick}} =
+   \frac{P}{f_{\mathrm{PWMCLK}}}
+
+The corresponding PWM frequency is:
+
+.. math::
+
+   f_{\mathrm{PWM}} =
+   \frac{1}{T_{\mathrm{PWM}}} =
+   \frac{f_{\mathrm{PWMCLK}}}{P}
+
+Substituting the PWM clock expression:
+
+.. math::
+
+   f_{\mathrm{PWM}} =
+   \frac{f_{\mathrm{SYSCLK}}}
+        {N_{\mathrm{DIV}} P}
+
+The current hardware allocation specifies a PWM clock
+division factor of one.
+
+Both channels SHALL operate at the same PWM frequency,
+in accordance with PWM-CFG-001.
+
+The actual PWM frequency depends on the system clock
+configuration established by the system composition root
+or board initialization layer.
+
+Physical frequency and period SHALL be verified on target.
 
 Duty cycle and output semantics
 -------------------------------
@@ -285,6 +386,349 @@ mechanism; it must not stop the shared generator or affect the other output.
 Glitch-free transitions are not guaranteed by this draft beyond the
 initialization and disabled-output requirements. Transition behavior must
 be characterized before motor integration.
+
+Numerical model
+~~~~~~~~~~~~~~~
+
+Let :math:`D` denote the accepted normalized duty-cycle
+command, represented by the public API as a finite
+floating-point value satisfying:
+
+.. math::
+
+   0 \leq D \leq 1
+
+Let :math:`W_{\mathrm{ideal}}` denote the ideal active pulse
+width expressed in PWM clock ticks.
+
+The ideal pulse width is:
+
+.. math::
+
+   W_{\mathrm{ideal}} = PD
+
+The corresponding ideal active duration is:
+
+.. math::
+
+   T_{\mathrm{active,ideal}} =
+   D T_{\mathrm{PWM}}
+
+Due to the discrete counter representation and the selected
+up/down counting mode, not every ideal pulse width is
+directly representable.
+
+The driver SHALL map the accepted command to the nearest
+realizable duty-cycle value, in accordance with PWM-DUTY-007.
+
+The numerical model describes steady-state output behavior
+for a logically enabled channel under normal hardware
+operating conditions.
+
+Duty-cycle quantization
+~~~~~~~~~~~~~~~~~~~~~~~
+
+In up/down counting mode, the realizable pulse widths are
+quantized in increments of two PWM clock ticks.
+
+The set of realizable pulse widths is:
+
+.. math::
+
+   W \in \{0, 2, 4, \ldots, P-2, P\}
+
+Let :math:`Q` denote the quantized half-width.
+
+The quantized half-width is calculated as:
+
+.. math::
+
+   Q = \left\lfloor \frac{P}{2}D + \frac{1}{2}
+       \right\rfloor
+
+Equivalently, using the generator load value:
+
+.. math::
+
+   Q = \left\lfloor LD + \frac{1}{2} \right\rfloor
+
+The realizable pulse width is:
+
+.. math::
+
+   W = 2Q
+
+The quantized duty cycle is therefore:
+
+.. math::
+
+   D_q = \frac{W}{P} = \frac{Q}{L}
+
+The rounding operation SHALL select the nearest realizable
+pulse width. When the ideal value lies exactly halfway
+between two realizable values, the larger value SHALL
+be selected.
+
+The reference value of :math:`D` is the numerical value of
+the accepted floating-point command, rather than an ideal
+decimal representation of the caller's original input.
+
+The implementation may select any arithmetic representation
+that satisfies this numerical model and the quantization
+requirements.
+
+Comparator value
+~~~~~~~~~~~~~~~~
+
+For an interior quantized pulse width:
+
+.. math::
+
+   0 < W < P
+
+the comparator value is determined by the selected
+up/down counting mode and the center-aligned waveform.
+
+Let :math:`C` denote the comparator register value.
+
+The comparator value is:
+
+.. math::
+
+   C = L - \frac{W}{2}
+
+Substituting the quantized half-width:
+
+.. math::
+
+   C = L - Q
+
+For interior pulse widths, the comparator value satisfies:
+
+.. math::
+
+   1 \leq C \leq L-1
+
+The generator output becomes active at the comparator
+match during up-counting and becomes inactive at the
+comparator match during down-counting.
+
+Channel 2 uses comparator A, while channel 3 uses
+comparator B.
+
+Both comparators share the same counter and load value,
+but SHALL be independently configurable.
+
+Zero and full-duty endpoints are excluded from this
+comparator-based model and require distinct output
+handling.
+
+Quantization resolution and error
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The spacing between adjacent realizable pulse widths is:
+
+.. math::
+
+   \Delta W = 2
+
+The corresponding duty-cycle resolution is:
+
+.. math::
+
+   \Delta D = \frac{2}{P} = \frac{1}{L}
+
+The number of distinct realizable duty-cycle levels,
+including zero and unity, is:
+
+.. math::
+
+   N_{\mathrm{levels}} = L + 1 = \frac{P}{2} + 1
+
+The signed steady-state quantization error is:
+
+.. math::
+
+   e_D = D_q - D
+
+The absolute quantization error is:
+
+.. math::
+
+   |e_D| = |D_q - D|
+
+Since the quantization operation selects the nearest
+realizable value, the maximum absolute error is half
+the spacing between adjacent duty-cycle levels.
+
+Therefore:
+
+.. math::
+
+   |e_D| \leq \frac{\Delta D}{2}
+
+Substituting the duty-cycle resolution:
+
+.. math::
+
+   |e_D| \leq \frac{1}{P}
+
+The corresponding maximum pulse-width quantization
+error is:
+
+.. math::
+
+   |W - W_{\mathrm{ideal}}| \leq 1
+
+expressed in PWM clock ticks.
+
+The maximum active-duration quantization error is:
+
+.. math::
+
+   |T_{\mathrm{active}} -
+     T_{\mathrm{active,ideal}}|
+   \leq T_{\mathrm{tick}}
+
+These bounds apply to steady-state numerical quantization.
+They do not include clock uncertainty, electrical
+propagation delays, measurement uncertainty or transient
+waveform behavior.
+
+The implementation SHALL satisfy these bounds in
+accordance with PWM-DUTY-007.
+
+Endpoint handling
+~~~~~~~~~~~~~~~~~
+
+The quantized pulse width determines the output operating
+mode.
+
+.. math::
+
+   \mathrm{Mode}(W) =
+   \begin{cases}
+       \mathrm{Inactive}, & W = 0 \\
+       \mathrm{PWM},      & 0 < W < P \\
+       \mathrm{Active},   & W = P
+   \end{cases}
+
+The zero-duty quantization region is:
+
+.. math::
+
+   0 \leq D < \frac{1}{P}
+
+The interior duty-cycle region is:
+
+.. math::
+
+   \frac{1}{P} \leq D < 1 - \frac{1}{P}
+
+The full-duty quantization region is:
+
+.. math::
+
+   1 - \frac{1}{P} \leq D \leq 1
+
+These thresholds are mathematical boundaries evaluated
+using the numerical value of the accepted floating-point
+command.
+
+For a logically enabled channel:
+
+* A quantized pulse width of zero SHALL produce a
+  continuously inactive steady-state output.
+* An interior pulse width SHALL produce a periodic
+  center-aligned PWM waveform.
+* A quantized pulse width equal to the configured period
+  SHALL produce a continuously active steady-state output.
+
+A logically disabled channel SHALL remain physically
+inactive regardless of its stored duty command.
+
+Endpoint handling SHALL NOT stop the shared generator
+or modify the other channel's configuration.
+
+The electrical behavior of both endpoints and transitions
+between operating modes SHALL be verified on target.
+
+Numerical reference example
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Consider the nominal configuration:
+
+.. list-table:: Reference configuration
+   :header-rows: 1
+   :widths: 60 40
+
+   * - Parameter
+     - Value
+   * - System clock frequency
+     - 80 MHz
+   * - PWM clock divider
+     - 1
+   * - PWM period
+     - 25000 ticks
+   * - Load register
+     - 12500
+   * - PWM frequency
+     - 3200 Hz
+   * - Physical PWM period
+     - 312.5 us
+   * - PWM clock tick duration
+     - 12.5 ns
+   * - Duty-cycle resolution
+     - 0.008 %
+   * - Maximum quantization error
+     - 0.004 percentage points
+   * - Number of realizable duty levels
+     - 12501
+
+For this configuration, the following numerical results
+are expected:
+
+.. list-table:: Reference duty-cycle values
+   :header-rows: 1
+   :widths: 20 20 20 20 20
+
+   * - Duty command
+     - Half-width
+     - Pulse width
+     - Comparator
+     - Active time
+   * - 0.00
+     - 0
+     - 0
+     - N/A
+     - 0 us
+   * - 0.25
+     - 3125
+     - 6250
+     - 9375
+     - 78.125 us
+   * - 0.50
+     - 6250
+     - 12500
+     - 6250
+     - 156.250 us
+   * - 0.75
+     - 9375
+     - 18750
+     - 3125
+     - 234.375 us
+   * - 1.00
+     - 12500
+     - 25000
+     - N/A
+     - 312.500 us
+
+The comparator value is not applicable to endpoint
+operation.
+
+These values are analytical reference results for
+verification activities. They do not constitute measured
+hardware results.
 
 Channel management
 ------------------
