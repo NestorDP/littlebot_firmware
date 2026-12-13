@@ -77,16 +77,13 @@ static const PwmChannelHardware pwm_channels[PWM_TM4C123_CHANNEL_COUNT] = {
 };
 
 /*
- * Private driver state.
+ * Private resource ownership state.
  */
 static PwmTm4c123 *pwm_owner = NULL;
-
-static uint32_t pwm_normal_action[PWM_TM4C123_CHANNEL_COUNT] = {0U};
 
 /*
  * Validation helpers.
  */
-
 static bool IsValidChannel(PwmTm4c123Channel channel) {
     return ((channel == PWM_TM4C123_CHANNEL_2) || (channel == PWM_TM4C123_CHANNEL_3));
 }
@@ -112,14 +109,12 @@ static bool WaitPeripheralReady(uint32_t peripheral) {
     while ((!SysCtlPeripheralReady(peripheral)) && (timeout > 0U)) {
         timeout--;
     }
-
     return SysCtlPeripheralReady(peripheral);
 }
 
 /**
  * Hardware configuration helpers
  */
-
 /**
  * @brief Configures immediate output enable updates.
  *
@@ -129,11 +124,8 @@ static bool WaitPeripheralReady(uint32_t peripheral) {
  */
 static void ConfigureOutputUpdateMode(void) {
     uint32_t reg = HWREG(PWM_BASE_ADDRESS + PWM_O_ENUPD);
-
     reg &= ~((uint32_t)(PWM_ENUPD_ENUPD2_M | PWM_ENUPD_ENUPD3_M));
-
     reg |= PWM_ENUPD_ENUPD2_IMM | PWM_ENUPD_ENUPD3_IMM;
-
     HWREG(PWM_BASE_ADDRESS + PWM_O_ENUPD) = reg;
 }
 
@@ -149,7 +141,6 @@ static void ConfigureOutputUpdateMode(void) {
  */
 static void ConfigureOutputPolarity(void) {
     PWMOutputInvert(PWM_BASE_ADDRESS, PWM_OUTPUT_MASK, false);
-
     PWMOutputFaultLevel(PWM_BASE_ADDRESS, PWM_OUTPUT_MASK, false);
 }
 
@@ -191,7 +182,6 @@ static void ConfigureGeneratorSynchronization(void) {
 static uint32_t CalculatePulseWidth(uint32_t period_ticks, float duty_cycle) {
     uint32_t half_period = period_ticks / 2U;
     uint32_t half_width = (uint32_t)(((double)half_period * (double)duty_cycle) + 0.5);
-
     return half_width * 2U;
 }
 
@@ -385,52 +375,35 @@ PwmTm4c123Status PwmTm4c123_Deinit(PwmTm4c123 *self) {
     PwmTm4c123Status status = PWM_TM4C123_OK;
 
     if (self == NULL) {
-
         status = PWM_TM4C123_ERROR_INVALID_ARGUMENT;
-
     } else if (!IsInitialized(self)) {
-
         status = PWM_TM4C123_ERROR_NOT_INITIALIZED;
-
     } else if ((!SysCtlPeripheralReady(PWM_PERIPHERAL)) ||
                (!SysCtlPeripheralReady(PWM_GPIO_PERIPHERAL))) {
-
         /*
          * Safe shutdown cannot be established.
          * Preserve ownership and require fault recovery.
          */
-
         status = PWM_TM4C123_ERROR_IO;
-
     } else {
-
         /*
          * Disable both outputs before stopping
          * the shared generator.
          */
-
         DisablePhysicalChannel(PWM_TM4C123_CHANNEL_2);
         DisablePhysicalChannel(PWM_TM4C123_CHANNEL_3);
-
         PWMGenDisable(PWM_BASE_ADDRESS, PWM_GENERATOR);
 
         /*
          * Return the owned pins to inactive GPIO outputs.
          */
-
         GPIOPinWrite(PWM_GPIO_BASE, PWM_GPIO_PINS, 0U);
-
         GPIOPinTypeGPIOOutput(PWM_GPIO_BASE, PWM_GPIO_PINS);
 
         /*
          * Clear the software state and release ownership.
          */
-
         ResetInstance(self);
-
-        pwm_normal_action[PWM_TM4C123_CHANNEL_2] = 0U;
-        pwm_normal_action[PWM_TM4C123_CHANNEL_3] = 0U;
-
         pwm_owner = NULL;
     }
 
