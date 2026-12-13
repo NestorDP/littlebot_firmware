@@ -118,7 +118,7 @@ Do not halt the processor during waveform measurements unless testing debug
 behavior explicitly. Debug halts can alter PWM behavior.
 
 Review and static verification objectives
-----------------------------------------
+-----------------------------------------
 
 .. list-table:: Review objectives
    :header-rows: 1

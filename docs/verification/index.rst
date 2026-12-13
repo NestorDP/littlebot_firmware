@@ -9,3 +9,4 @@ for the Littlebot firmware modules.
    :maxdepth: 2
 
    serial_port/index
+   pwm/index
