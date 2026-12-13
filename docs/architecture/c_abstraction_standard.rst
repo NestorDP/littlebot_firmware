@@ -170,29 +170,29 @@ Header file:
        PID_CONTROLLER_STATUS_OK = 0,
        PID_CONTROLLER_STATUS_INVALID_ARGUMENT,
        PID_CONTROLLER_STATUS_NOT_INITIALIZED
-   } PidControllerStatus_t;
+   } PidControllerStatus;
 
    typedef struct
    {
        float kp;
        float ki;
        float kd;
-   } PidControllerParameters_t;
+   } PidControllerParameters;
 
    typedef struct
    {
-       PidControllerParameters_t parameters;
+       PidControllerParameters parameters;
        float integral;
        float previous_error;
        uint8_t initialized;
-   } PidController_t;
+   } PidController;
 
-   PidControllerStatus_t PidController_Init(
-       PidController_t * const self,
-       const PidControllerParameters_t * const parameters);
+   PidControllerStatus PidController_Init(
+       PidController * const self,
+       const PidControllerParameters * const parameters);
 
-   PidControllerStatus_t PidController_Update(
-       PidController_t * const self,
+   PidControllerStatus PidController_Update(
+       PidController * const self,
        float setpoint,
        float measurement,
        float * const output);
@@ -205,9 +205,9 @@ Implementation file:
 
    #include "pid_controller.h"
 
-   PidControllerStatus_t PidController_Init(
-       PidController_t * const self,
-       const PidControllerParameters_t * const parameters)
+   PidControllerStatus PidController_Init(
+       PidController * const self,
+       const PidControllerParameters * const parameters)
    {
        if ((self == NULL) || (parameters == NULL))
        {
@@ -222,8 +222,8 @@ Implementation file:
        return PID_CONTROLLER_STATUS_OK;
    }
 
-   PidControllerStatus_t PidController_Update(
-       PidController_t * const self,
+   PidControllerStatus PidController_Update(
+       PidController * const self,
        float setpoint,
        float measurement,
        float * const output)
@@ -305,7 +305,7 @@ Header file:
    #include <stddef.h>
    #include <stdint.h>
 
-   typedef struct SerialPort SerialPort_t;
+   typedef struct SerialPort SerialPort;
 
    typedef enum
    {
@@ -313,42 +313,42 @@ Header file:
        SERIAL_PORT_STATUS_INVALID_ARGUMENT,
        SERIAL_PORT_STATUS_NOT_INITIALIZED,
        SERIAL_PORT_STATUS_ERROR
-   } SerialPortStatus_t;
+   } SerialPortStatus;
 
    typedef struct
    {
-       SerialPortStatus_t (*initialize)(SerialPort_t * const self);
+       SerialPortStatus (*initialize)(SerialPort * const self);
 
-       SerialPortStatus_t (*read)(
-           SerialPort_t * const self,
+       SerialPortStatus (*read)(
+           SerialPort * const self,
            uint8_t * const buffer,
            size_t capacity,
            size_t * const bytes_read);
 
-       SerialPortStatus_t (*write)(
-           SerialPort_t * const self,
+       SerialPortStatus (*write)(
+           SerialPort * const self,
            const uint8_t * const buffer,
            size_t length);
 
-   } SerialPortOps_t;
+   } SerialPortOps;
 
    struct SerialPort
    {
-       const SerialPortOps_t * ops;
+       const SerialPortOps * ops;
        void * context;
        uint8_t initialized;
    };
 
-   SerialPortStatus_t SerialPort_Init(SerialPort_t * const self);
+   SerialPortStatus SerialPort_Init(SerialPort * const self);
 
-   SerialPortStatus_t SerialPort_Read(
-       SerialPort_t * const self,
+   SerialPortStatus SerialPort_Read(
+       SerialPort * const self,
        uint8_t * const buffer,
        size_t capacity,
        size_t * const bytes_read);
 
-   SerialPortStatus_t SerialPort_Write(
-       SerialPort_t * const self,
+   SerialPortStatus SerialPort_Write(
+       SerialPort * const self,
        const uint8_t * const buffer,
        size_t length);
 
@@ -362,7 +362,7 @@ The following example illustrates an operations table:
 
 .. code-block:: c
 
-   static const SerialPortOps_t uart_serial_port_ops =
+   static const SerialPortOps uart_serial_port_ops =
    {
        .initialize = UartSerialPort_Initialize,
        .read = UartSerialPort_Read,
@@ -422,7 +422,9 @@ on unrelated modules.
 6. Naming Conventions
 ---------------------
 
-The following naming conventions shall be used consistently.
+The following naming conventions shall be used consistently throughout the firmware.
+
+User-defined types shall use PascalCase without the ``_t`` suffix. Public functions shall use the module name followed by an underscore and the operation name.
 
 .. list-table::
    :header-rows: 1
@@ -430,13 +432,19 @@ The following naming conventions shall be used consistently.
    * - Element
      - Naming convention
    * - Instance structure
-     - ``ModuleName_t``
+     - ``ModuleName``
    * - Status enumeration
-     - ``ModuleNameStatus_t``
+     - ``ModuleNameStatus``
+   * - Configuration structure
+     - ``ModuleNameConfig``
    * - Parameters structure
-     - ``ModuleNameParameters_t``
+     - ``ModuleNameParameters``
    * - Operations structure
-     - ``ModuleNameOps_t``
+     - ``ModuleNameOps``
+   * - Context structure
+     - ``ModuleNameContext``
+   * - Enumeration constant
+     - ``MODULE_NAME_CONSTANT``
    * - Initialization function
      - ``ModuleName_Init``
    * - Deinitialization function
@@ -447,12 +455,26 @@ The following naming conventions shall be used consistently.
      - ``ModuleName_Read``
    * - Write operation
      - ``ModuleName_Write``
+   * - Private function
+     - ``PascalCase``
+   * - Variable
+     - ``snake_case``
+   * - Structure member
+     - ``snake_case``
+   * - Function parameter
+     - ``snake_case``
+   * - Macro
+     - ``UPPER_CASE``
 
-Public functions and types shall use the module prefix to avoid naming
-collisions and clarify ownership.
+Public functions and types shall use the module prefix to avoid naming collisions and clarify ownership.
 
-Private functions and variables should have internal linkage where
-appropriate.
+Private functions and variables shall have internal linkage whenever external linkage is unnecessary.
+
+Configuration structures shall represent settings that establish the operating configuration of a component. Parameter structures shall represent values associated with an algorithm or mathematical model.
+
+Existing modules that do not conform to these naming conventions shall be progressively updated during their scheduled refactoring activities.
+
+Standard library types and externally defined types are not subject to these naming conventions.
 
 7. Instance Lifecycle and Ownership
 ------------------------------------
