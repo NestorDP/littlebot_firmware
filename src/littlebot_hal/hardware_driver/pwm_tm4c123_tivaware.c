@@ -31,7 +31,7 @@
 #define PWM_OUTPUT_MASK (PWM_OUT_2_BIT | PWM_OUT_3_BIT)
 
 #define PWM_MIN_PERIOD_TICKS (4U)
-#define PWM_MAX_PERIOD_TICKS (65534U)
+#define PWM_MAX_PERIOD_TICKS (131070U)
 
 #define PWM_READY_TIMEOUT (100000U)
 
@@ -90,7 +90,8 @@ static bool IsValidChannel(PwmTm4c123Channel channel) {
 
 static bool IsValidPeriod(uint32_t period_ticks) {
     return (
-        (period_ticks >= PWM_MIN_PERIOD_TICKS) && (period_ticks <= PWM_MAX_PERIOD_TICKS) &&
+        (period_ticks >= PWM_MIN_PERIOD_TICKS) &&
+        (period_ticks <= PWM_MAX_PERIOD_TICKS) &&
         ((period_ticks % 2U) == 0U)
     );
 }

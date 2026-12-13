@@ -59,7 +59,12 @@ typedef enum {
  * unchanged throughout the initialized lifecycle.
  */
 typedef struct {
-    /** @brief PWM period expressed in PWM clock ticks. */
+     /**
+     * @brief PWM period expressed in PWM clock ticks.
+     *
+     * @details
+     * The period shall be an even integer between 4 and 131070 ticks, inclusive.
+     */
     uint32_t period_ticks;
 } PwmTm4c123Config;
 

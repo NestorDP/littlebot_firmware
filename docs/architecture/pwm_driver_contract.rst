@@ -226,6 +226,34 @@ Initialization and configuration
 * **PWM-CFG-003:** The period, counting mode and clock divider SHALL NOT be
   changed during the initialized lifecycle.
 
+Supported period range
+~~~~~~~~~~~~~~~~~~~~~~
+
+The PWM generator operates in up/down counting mode using
+a 16-bit load register.
+
+The requested period is related to the load register by:
+
+.. math::
+
+   P = 2 \times LOAD
+
+The supported period shall satisfy:
+
+.. math::
+
+   4 \leq P \leq 131070
+
+The period shall be an even integer. Odd periods and
+periods outside the supported range shall be rejected
+before any hardware configuration is performed.
+
+The minimum period of four ticks ensures that at least
+one interior duty-cycle value is representable.
+
+The maximum period corresponds to the maximum value of
+the 16-bit load register.
+
 Duty cycle and output semantics
 -------------------------------
 
