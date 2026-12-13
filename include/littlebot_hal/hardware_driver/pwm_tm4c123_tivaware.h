@@ -1,5 +1,5 @@
-#ifndef LITTLEBOT_PWM_TM4C123_TIVAWARE_H
-#define LITTLEBOT_PWM_TM4C123_TIVAWARE_H
+#ifndef LITTLEBOT_HAL_HARDWARE_DRIVER_PWM_TM4C123_TIVAWARE_H
+#define LITTLEBOT_HAL_HARDWARE_DRIVER_PWM_TM4C123_TIVAWARE_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -114,9 +114,7 @@ typedef struct {
  * @see PWM-INIT-001 through PWM-INIT-005.
  * @see PWM-OWN-001 through PWM-OWN-005.
  */
-PwmTm4c123Status PwmTm4c123_Init(
-    PwmTm4c123 *self,
-    const PwmTm4c123Config *config);
+PwmTm4c123Status PwmTm4c123_Init(PwmTm4c123 *self, const PwmTm4c123Config *config);
 
 /**
  * @brief Configure the duty cycle of a PWM channel.
@@ -143,10 +141,8 @@ PwmTm4c123Status PwmTm4c123_Init(
  *
  * @see PWM-DUTY-001 through PWM-DUTY-008.
  */
-PwmTm4c123Status PwmTm4c123_SetDutyCycle(
-    PwmTm4c123 *self,
-    PwmTm4c123Channel channel,
-    float duty_cycle);
+PwmTm4c123Status
+PwmTm4c123_SetDutyCycle(PwmTm4c123 *self, PwmTm4c123Channel channel, float duty_cycle);
 
 /**
  * @brief Retrieve the configured duty cycle of a channel.
@@ -172,10 +168,8 @@ PwmTm4c123Status PwmTm4c123_SetDutyCycle(
  * @see PWM-DUTY-005.
  * @see PWM-VAL-006.
  */
-PwmTm4c123Status PwmTm4c123_GetDutyCycle(
-    const PwmTm4c123 *self,
-    PwmTm4c123Channel channel,
-    float *duty_cycle);
+PwmTm4c123Status
+PwmTm4c123_GetDutyCycle(const PwmTm4c123 *self, PwmTm4c123Channel channel, float *duty_cycle);
 
 /**
  * @brief Logically enable a PWM channel.
@@ -197,9 +191,7 @@ PwmTm4c123Status PwmTm4c123_GetDutyCycle(
  *
  * @see PWM-CH-001 through PWM-CH-005.
  */
-PwmTm4c123Status PwmTm4c123_EnableChannel(
-    PwmTm4c123 *self,
-    PwmTm4c123Channel channel);
+PwmTm4c123Status PwmTm4c123_EnableChannel(PwmTm4c123 *self, PwmTm4c123Channel channel);
 
 /**
  * @brief Disable an individual PWM channel.
@@ -221,9 +213,7 @@ PwmTm4c123Status PwmTm4c123_EnableChannel(
  *
  * @see PWM-CH-001 through PWM-CH-005.
  */
-PwmTm4c123Status PwmTm4c123_DisableChannel(
-    PwmTm4c123 *self,
-    PwmTm4c123Channel channel);
+PwmTm4c123Status PwmTm4c123_DisableChannel(PwmTm4c123 *self, PwmTm4c123Channel channel);
 
 /**
  * @brief Deinitialize the shared PWM driver.
@@ -249,7 +239,6 @@ PwmTm4c123Status PwmTm4c123_DisableChannel(
  *
  * @see PWM-DEINIT-001 through PWM-DEINIT-004.
  */
-PwmTm4c123Status PwmTm4c123_Deinit(
-    PwmTm4c123 *self);
+PwmTm4c123Status PwmTm4c123_Deinit(PwmTm4c123 *self);
 
-#endif /* LITTLEBOT_PWM_TM4C123_TIVAWARE_H */
+#endif /* LITTLEBOT_HAL_HARDWARE_DRIVER_PWM_TM4C123_TIVAWARE_H */

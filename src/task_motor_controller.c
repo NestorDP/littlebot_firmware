@@ -37,8 +37,8 @@ extern xSemaphoreHandle g_pUartLoggerSemaphore;
 
 // extern SerialWrapper console;
 
-const uint8_t side_left = LEFT;
-const uint8_t side_right = RIGHT;
+static uint8_t side_left = LEFT;
+static uint8_t side_right = RIGHT;
 
 
 static void vTaskMotorController(void *pvParameters) {
@@ -48,11 +48,9 @@ static void vTaskMotorController(void *pvParameters) {
 
 	WheelData_t wheel_data;
 
-	uint8_t *side_motor;
-	side_motor = (uint8_t*)pvParameters;
+	const uint8_t *side_motor = pvParameters;
 
 	MotorWrapper motor_device;
-	PidController pid;
 
 	MotorWrapperConstruct(&motor_device, *side_motor);
 	// PidControllerConstruct(&pid, 11.0, 0.0, 0.0, MOTOR_CONTROLLER_TASK_DELAY/1000);
@@ -99,7 +97,7 @@ uint32_t MotorControllerTaskInit(uint8_t side, const char *name) {
     if( xTaskCreate(vTaskMotorController, 
                     (const portCHAR *)name, 
                     MOTOR_CONTROLLER_TASK_STACK_SIZE, 
-                    (void *) &side_left,
+                    &side_left,
                     tskIDLE_PRIORITY + PRIORITY_LEFT_MOTOR_TASK,
                     NULL) != pdTRUE) {
       return(1);
@@ -109,12 +107,14 @@ uint32_t MotorControllerTaskInit(uint8_t side, const char *name) {
     if( xTaskCreate(vTaskMotorController, 
                     (const portCHAR *)name, 
                     MOTOR_CONTROLLER_TASK_STACK_SIZE, 
-                    (void *) &side_right,
+                    &side_right,
                     tskIDLE_PRIORITY + PRIORITY_RIGHT_MOTOR_TASK,
                     NULL) != pdTRUE) {
       return(1);
     }
     break;
+  default:
+    return(1);
   } 
   /* Success. */
   return(0);

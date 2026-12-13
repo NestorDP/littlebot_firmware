@@ -47,7 +47,7 @@ float fcController(PidController *self, float set_point, float feed_back) {
   erro = (set_point - feed_back)/self->max_speed_;
 
   // Calculate the I and D
-  i += (((erro + last_erro)/ 2.0) * self->time_sample_);
+  i += (((erro + last_erro)/ 2.0f) * self->time_sample_);
   d  = ((erro - last_erro) / self->time_sample_);
 
   // Calculate PID actions

@@ -68,7 +68,9 @@ void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName) {
      * on entry to this function, so no processor interrupts will interrupt
      * this loop.
      */
-    xTask;
+    (void)xTask;
+    (void)pcTaskName;
+    
     // console.Printf(pcTaskName);
 
     while(1) {}
