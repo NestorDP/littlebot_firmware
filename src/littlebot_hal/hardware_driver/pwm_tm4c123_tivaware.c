@@ -90,8 +90,7 @@ static bool IsValidChannel(PwmTm4c123Channel channel) {
 
 static bool IsValidPeriod(uint32_t period_ticks) {
     return (
-        (period_ticks >= PWM_MIN_PERIOD_TICKS) &&
-        (period_ticks <= PWM_MAX_PERIOD_TICKS) &&
+        (period_ticks >= PWM_MIN_PERIOD_TICKS) && (period_ticks <= PWM_MAX_PERIOD_TICKS) &&
         ((period_ticks % 2U) == 0U)
     );
 }

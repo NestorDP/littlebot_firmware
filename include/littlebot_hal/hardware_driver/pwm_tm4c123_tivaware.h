@@ -59,7 +59,7 @@ typedef enum {
  * unchanged throughout the initialized lifecycle.
  */
 typedef struct {
-     /**
+    /**
      * @brief PWM period expressed in PWM clock ticks.
      *
      * @details
