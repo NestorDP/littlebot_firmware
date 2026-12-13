@@ -9,17 +9,20 @@
  * @brief Stateful PWM driver for the TM4C123GH6PM.
  *
  * @details
- * Provides independent control of PWM outputs 2 and 3,
- * which share PWM module 0 and generator 1.
+ * Provides independent control of PWM outputs 2 and 3, which share PWM module 0 and generator 1.
+ * The driver follows Pattern A of the Littlebot C abstraction standard.
  *
- * The driver follows Pattern A of the Littlebot C
- * abstraction standard.
+ * @note Only one instance may own the hardware resources at a time.
+ * @note The system composition root owns the shared driver instance and is responsible for its
+ * lifecycle.
+ * @note Motor drivers borrow the shared instance and shall operate only on their allocated
+ * channels.
  *
- * @note Only one instance may own the hardware resources
- * at a time.
- *
- * @warning The driver is not thread-safe. The caller
- * shall serialize all accesses to the driver instance.
+ * @warning The driver is not thread-safe. The caller shall serialize all accesses, including
+ * read-only operations and operations on different channels.
+ * @warning The driver API shall not be called from an interrupt service routine (ISR).
+ * @warning External modules shall not reconfigure the owned generator, outputs or pin multiplexing
+ * during the initialized lifecycle.
  */
 
 /**
@@ -67,11 +70,13 @@ typedef struct {
  * Contains the shared generator configuration and the independent operational state of each
  * PWM channel.
  *
+ * @note The caller owns the instance storage.
  * @note The instance shall be zero-initialized before its first initialization.
  *
- * @warning Members are implementation details and shall not be modified directly by 
- * application code.
- *
+ * @warning The instance address and storage lifetime shall remain valid until successful
+ * deinitialization.
+ * @warning Members are implementation details and shall not be modified directly by application
+ * code.
  * @warning An initialized instance shall not be copied, moved or externally reset.
  */
 typedef struct {
@@ -113,6 +118,12 @@ typedef struct {
  *
  * @see PWM-INIT-001 through PWM-INIT-005.
  * @see PWM-OWN-001 through PWM-OWN-005.
+ * 
+ * @pre Configuration storage is readable during initialization and does not overlap the instance.
+ * @pre The operation is performed by the system composition root.
+ * @pre Global PWM clock configuration and shared peripheral ownership have been coordinated.
+ * @pre External modules do not access or reconfigure the owned hardware resources.
+ * @note The configuration is copied into the instance. The configuration pointer is not retained.
  */
 PwmTm4c123Status PwmTm4c123_Init(PwmTm4c123 *self, const PwmTm4c123Config *config);
 
@@ -160,7 +171,10 @@ PwmTm4c123_SetDutyCycle(PwmTm4c123 *self, PwmTm4c123Channel channel, float duty_
  * @retval PWM_TM4C123_ERROR_NOT_INITIALIZED Driver is not initialized.
  *
  * @pre The output storage is writable and does not overlap the driver instance.
- *
+ * @pre The caller has serialized access to the shared driver instance.
+ * @pre The caller is authorized to operate on the selected channel.
+ * @pre The hardware is accessible and correctly configured.
+ * 
  * @post The output variable is modified only on success.
  *
  * @note This operation returns the stored command, not a measurement of the physical PWM waveform.
@@ -185,6 +199,10 @@ PwmTm4c123_GetDutyCycle(const PwmTm4c123 *self, PwmTm4c123Channel channel, float
  * @retval PWM_TM4C123_ERROR_INVALID_ARGUMENT Invalid instance or channel.
  * @retval PWM_TM4C123_ERROR_NOT_INITIALIZED Driver is not initialized.
  *
+ * @pre The caller has serialized access to the shared driver instance.
+ * @pre The caller is authorized to operate on the selected channel.
+ * @pre The hardware is accessible and correctly configured.
+ * 
  * @post On success, the selected channel is logically enabled.
  *
  * @note This operation is idempotent.
@@ -207,6 +225,10 @@ PwmTm4c123Status PwmTm4c123_EnableChannel(PwmTm4c123 *self, PwmTm4c123Channel ch
  * @retval PWM_TM4C123_ERROR_INVALID_ARGUMENT Invalid instance or channel.
  * @retval PWM_TM4C123_ERROR_NOT_INITIALIZED Driver is not initialized.
  *
+ * @pre The caller has serialized access to the shared driver instance.
+ * @pre The caller is authorized to operate on the selected channel.
+ * @pre The hardware is accessible and correctly configured.
+ * 
  * @post On success, the selected channel is disabled and its stored duty command is preserved.
  *
  * @note This operation is idempotent.
@@ -231,11 +253,15 @@ PwmTm4c123Status PwmTm4c123_DisableChannel(PwmTm4c123 *self, PwmTm4c123Channel c
  *
  * @pre All users of the shared driver have been quiesced.
  * @pre The caller has exclusive access to the driver.
+ * @pre The operation is performed by the system composition root.
+ * @pre The caller has exclusive access to the shared hardware and resource ownership state.
  *
  * @post On success, both channels are inactive, stored duty commands are cleared, the generator
  * is stopped and resource ownership is released.
  *
  * @warning This operation shall not be used to stop an individual motor.
+ * @warning If safe shutdown cannot be established, ownership is retained and the system shall
+ * inhibit motor actuation until fault recovery is completed.
  *
  * @see PWM-DEINIT-001 through PWM-DEINIT-004.
  */
