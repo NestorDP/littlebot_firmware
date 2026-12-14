@@ -79,6 +79,7 @@ HOST_CPPFLAGS += -isystem $(TIVAWARE_DIR)
 HOST_CPPFLAGS += -isystem $(UNITY_SRC_DIR)
 
 HOST_CPPFLAGS += -DUNITY_SUPPORT_64
+HOST_CPPFLAGS += -DPART_TM4C123GH6PM
 
 HOST_CFLAGS := -std=c11
 HOST_CFLAGS += -Wall
@@ -346,7 +347,7 @@ TEST_PWM_PRODUCTION_SOURCES := src/littlebot_hal/hardware_driver/pwm_tm4c123_tiv
 TEST_SERIAL_MOCK_SOURCES := $(wildcard $(TEST_MOCK_DIR)/mock_serial*.c)
 
 # TivaWare mock sources
-TEST_TIVAWARE_MOCK_SOURCES := $(wildcard $(TEST_TIVAWARE_DIR)/mock_hwreg.c)
+TEST_TIVAWARE_MOCK_SOURCES := $(wildcard $(TEST_TIVAWARE_DIR)/*.c)
 
 # Component-specific fixtures
 TEST_SERIAL_FIXTURE_SOURCES := $(wildcard $(TEST_FIXTURE_DIR)/serial_port_*.c)
@@ -447,7 +448,7 @@ TEST_ALL_OBJECTS := \
     $(TEST_UNITY_OBJECTS)
 
 # Test executables
-# TEST_EXECUTABLES := $(patsubst $(TEST_DIR)/%.c, $(TEST_BIN_DIR)/%, $(TEST_SOURCES))
+TEST_EXECUTABLES := $(patsubst $(TEST_DIR)/%.c, $(TEST_BIN_DIR)/%, $(TEST_SOURCES))
 
 # Component-specific test executables
 TEST_SERIAL_EXECUTABLES := \
