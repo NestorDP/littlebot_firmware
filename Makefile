@@ -73,7 +73,11 @@ UNITY_SRC_DIR := $(UNITY_DIR)/src
 HOST_CPPFLAGS := -Iinclude
 HOST_CPPFLAGS += -Itests/unit/mocks
 HOST_CPPFLAGS += -Itests/unit/fixtures
+HOST_CPPFLAGS += -Itests/unit/mocks/tivaware
+
+HOST_CPPFLAGS += -isystem $(TIVAWARE_DIR)
 HOST_CPPFLAGS += -isystem $(UNITY_SRC_DIR)
+
 HOST_CPPFLAGS += -DUNITY_SUPPORT_64
 
 HOST_CFLAGS := -std=c11
@@ -95,7 +99,7 @@ HOST_DEPFLAGS := -MD
 HOST_DEPFLAGS += -MP
 
 HOST_LDFLAGS :=
-HOST_LDLIBS :=
+HOST_LDLIBS := -lm
 
 ifeq ($(TEST_SANITIZE),1)
 HOST_CFLAGS  += -fsanitize=address,undefined
@@ -326,45 +330,135 @@ SOURCES += $(EXTERNAL_SOURCES)
 TEST_DIR 								:= tests/unit
 TEST_MOCK_DIR 					:= $(TEST_DIR)/mocks
 TEST_FIXTURE_DIR 				:= $(TEST_DIR)/fixtures
+TEST_TIVAWARE_DIR    		:= $(TEST_MOCK_DIR)/tivaware
+
 TEST_BUILD_DIR 					:= build/tests
 TEST_OBJ_DIR 	 					:= $(TEST_BUILD_DIR)/obj
 TEST_BIN_DIR   					:= $(TEST_BUILD_DIR)/bin
 
-TEST_PRODUCTION_SOURCES := src/littlebot_hal/interface/serial_port.c
+# SerialPort production sources
+TEST_SERIAL_PRODUCTION_SOURCES := src/littlebot_hal/interface/serial_port.c
 
-TEST_MOCK_SOURCES 			:= $(wildcard $(TEST_MOCK_DIR)/*.c)
-TEST_FIXTURE_SOURCES 		:= $(wildcard $(TEST_FIXTURE_DIR)/*.c)
-TEST_SOURCES 						:= $(wildcard $(TEST_DIR)/test_*.c)
+# PWM production sources
+TEST_PWM_PRODUCTION_SOURCES := src/littlebot_hal/hardware_driver/pwm_tm4c123_tivaware.c
 
+# SerialPort mock sources
+TEST_SERIAL_MOCK_SOURCES := $(wildcard $(TEST_MOCK_DIR)/mock_serial*.c)
+
+# TivaWare mock sources
+TEST_TIVAWARE_MOCK_SOURCES := $(wildcard $(TEST_TIVAWARE_DIR)/mock_hwreg.c)
+
+# Component-specific fixtures
+TEST_SERIAL_FIXTURE_SOURCES := $(wildcard $(TEST_FIXTURE_DIR)/serial_port_*.c)
+
+TEST_PWM_FIXTURE_SOURCES := $(wildcard $(TEST_FIXTURE_DIR)/pwm_tm4c123_*.c)
+
+# Unit test source discovery
+TEST_SOURCES := $(wildcard $(TEST_DIR)/test_*.c)
+
+# Test headers
 TEST_HEADERS := $(wildcard $(TEST_DIR)/*.h)
 TEST_HEADERS += $(wildcard $(TEST_MOCK_DIR)/*.h)
 TEST_HEADERS += $(wildcard $(TEST_FIXTURE_DIR)/*.h)
+TEST_HEADERS += $(wildcard $(TEST_TIVAWARE_DIR)/*.h)
+TEST_HEADERS += $(wildcard $(TEST_TIVAWARE_DIR)/inc/*.h)
+TEST_HEADERS += $(wildcard $(TEST_TIVAWARE_DIR)/driverlib/*.h)
 
+# Unity sources
 TEST_UNITY_SOURCES := $(UNITY_SRC_DIR)/unity.c
+
 
 # Unit testing build artifacts
 # -----------------------------
-TEST_PRODUCTION_OBJECTS := $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,$(TEST_PRODUCTION_SOURCES))
-TEST_MOCK_OBJECTS 			:= $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,$(TEST_MOCK_SOURCES))
-TEST_OBJECTS 						:= $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,$(TEST_SOURCES))
-TEST_UNITY_OBJECTS 			:= $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,$(TEST_UNITY_SOURCES))
-TEST_FIXTURE_OBJECTS 		:= $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,$(TEST_FIXTURE_SOURCES))
 
-TEST_MOCK_VERIFICATION_OBJECTS := $(TEST_MOCK_OBJECTS)
-TEST_MOCK_VERIFICATION_OBJECTS += $(TEST_UNITY_OBJECTS)
+# SerialPort production objects
+TEST_SERIAL_PRODUCTION_OBJECTS := \
+    $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
+        $(TEST_SERIAL_PRODUCTION_SOURCES))
 
-TEST_INTERFACE_VERIFICATION_OBJECTS := $(TEST_PRODUCTION_OBJECTS)
-TEST_INTERFACE_VERIFICATION_OBJECTS += $(TEST_MOCK_OBJECTS)
-TEST_INTERFACE_VERIFICATION_OBJECTS += $(TEST_UNITY_OBJECTS)
-TEST_INTERFACE_VERIFICATION_OBJECTS += $(TEST_FIXTURE_OBJECTS)
+# PWM production objects
+TEST_PWM_PRODUCTION_OBJECTS := \
+    $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
+        $(TEST_PWM_PRODUCTION_SOURCES))
 
-TEST_ALL_OBJECTS := $(TEST_PRODUCTION_OBJECTS)
-TEST_ALL_OBJECTS += $(TEST_MOCK_OBJECTS)
-TEST_ALL_OBJECTS += $(TEST_OBJECTS)
-TEST_ALL_OBJECTS += $(TEST_UNITY_OBJECTS)
-TEST_ALL_OBJECTS += $(TEST_FIXTURE_OBJECTS)
+# SerialPort mock objects
+TEST_SERIAL_MOCK_OBJECTS := \
+    $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
+        $(TEST_SERIAL_MOCK_SOURCES))
 
-TEST_EXECUTABLES := $(patsubst $(TEST_DIR)/%.c,$(TEST_BIN_DIR)/%,$(TEST_SOURCES))
+# TivaWare mock objects
+TEST_TIVAWARE_MOCK_OBJECTS := \
+    $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
+        $(TEST_TIVAWARE_MOCK_SOURCES))
+
+# SerialPort fixture objects
+TEST_SERIAL_FIXTURE_OBJECTS := \
+    $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
+        $(TEST_SERIAL_FIXTURE_SOURCES))
+
+# PWM fixture objects
+TEST_PWM_FIXTURE_OBJECTS := \
+    $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
+        $(TEST_PWM_FIXTURE_SOURCES))
+
+# Unit test objects
+TEST_OBJECTS := \
+    $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
+        $(TEST_SOURCES))
+
+# Unity objects
+TEST_UNITY_OBJECTS := \
+    $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
+        $(TEST_UNITY_SOURCES))
+
+# SerialPort mock verification
+TEST_SERIAL_MOCK_VERIFICATION_OBJECTS := \
+    $(TEST_SERIAL_MOCK_OBJECTS) \
+    $(TEST_UNITY_OBJECTS)
+
+# TivaWare mock verification
+TEST_TIVAWARE_MOCK_VERIFICATION_OBJECTS := \
+    $(TEST_TIVAWARE_MOCK_OBJECTS) \
+    $(TEST_UNITY_OBJECTS)
+
+# SerialPort production verification
+TEST_SERIAL_VERIFICATION_OBJECTS := \
+    $(TEST_SERIAL_PRODUCTION_OBJECTS) \
+    $(TEST_SERIAL_MOCK_OBJECTS) \
+    $(TEST_SERIAL_FIXTURE_OBJECTS) \
+    $(TEST_UNITY_OBJECTS)
+
+# PWM production verification
+TEST_PWM_VERIFICATION_OBJECTS := \
+    $(TEST_PWM_PRODUCTION_OBJECTS) \
+    $(TEST_TIVAWARE_MOCK_OBJECTS) \
+    $(TEST_PWM_FIXTURE_OBJECTS) \
+    $(TEST_UNITY_OBJECTS)
+
+# Complete object list
+TEST_ALL_OBJECTS := \
+    $(TEST_SERIAL_PRODUCTION_OBJECTS) \
+    $(TEST_PWM_PRODUCTION_OBJECTS) \
+    $(TEST_SERIAL_MOCK_OBJECTS) \
+    $(TEST_TIVAWARE_MOCK_OBJECTS) \
+    $(TEST_SERIAL_FIXTURE_OBJECTS) \
+    $(TEST_PWM_FIXTURE_OBJECTS) \
+    $(TEST_OBJECTS) \
+    $(TEST_UNITY_OBJECTS)
+
+# Test executables
+# TEST_EXECUTABLES := $(patsubst $(TEST_DIR)/%.c, $(TEST_BIN_DIR)/%, $(TEST_SOURCES))
+
+# Component-specific test executables
+TEST_SERIAL_EXECUTABLES := \
+    $(filter $(TEST_BIN_DIR)/test_serial_port_% \
+             $(TEST_BIN_DIR)/test_mock_serial_backend,\
+             $(TEST_EXECUTABLES))
+
+TEST_PWM_EXECUTABLES := \
+    $(filter $(TEST_BIN_DIR)/test_pwm_tm4c123_% \
+             $(TEST_BIN_DIR)/test_mock_tivaware,\
+             $(TEST_EXECUTABLES))
 
 # Automatically generated dependencies
 TEST_DEPENDENCIES := $(TEST_ALL_OBJECTS:.o=.d)
@@ -436,29 +530,47 @@ $(BUILD_DIR)/tivaware/%.o: $(DRIVERLIB_UTILS_DIR)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
+
 # Unit testing compilation rules
 # -----------------------------
+
 # Compile project-owned test objects
 $(TEST_OBJ_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_CPPFLAGS) $(HOST_CFLAGS) $(HOST_DEPFLAGS) -c $< -o $@
+	$(HOST_CC) $(HOST_CPPFLAGS) $(HOST_CFLAGS) \
+	    $(HOST_DEPFLAGS) -c $< -o $@
 
 # Compile Unity as a third-party library
 $(TEST_OBJ_DIR)/$(UNITY_SRC_DIR)/%.o: $(UNITY_SRC_DIR)/%.c
 	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_CPPFLAGS) $(UNITY_CFLAGS) $(HOST_DEPFLAGS) -c $< -o $@
+	$(HOST_CC) $(HOST_CPPFLAGS) $(UNITY_CFLAGS) \
+	    $(HOST_DEPFLAGS) -c $< -o $@
 
-# Mock backend verification
+# SerialPort mock verification
 $(TEST_BIN_DIR)/test_mock_serial_backend: \
     $(TEST_OBJ_DIR)/$(TEST_DIR)/test_mock_serial_backend.o \
-    $(TEST_MOCK_VERIFICATION_OBJECTS)
+    $(TEST_SERIAL_MOCK_VERIFICATION_OBJECTS)
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
 
-# Production serial interface verification
+# TivaWare mock verification
+$(TEST_BIN_DIR)/test_mock_tivaware: \
+    $(TEST_OBJ_DIR)/$(TEST_DIR)/test_mock_tivaware.o \
+    $(TEST_TIVAWARE_MOCK_VERIFICATION_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
+# Production SerialPort verification
 $(TEST_BIN_DIR)/test_serial_port_%: \
     $(TEST_OBJ_DIR)/$(TEST_DIR)/test_serial_port_%.o \
-    $(TEST_INTERFACE_VERIFICATION_OBJECTS)
+    $(TEST_SERIAL_VERIFICATION_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
+# Production PWM backend verification
+$(TEST_BIN_DIR)/test_pwm_tm4c123_%: \
+    $(TEST_OBJ_DIR)/$(TEST_DIR)/test_pwm_tm4c123_%.o \
+    $(TEST_PWM_VERIFICATION_OBJECTS)
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
 
@@ -570,6 +682,7 @@ tidy-file:
 	@test -s $(COMPILE_DB) || { echo "Run 'make compile-db' first."; exit 1; }
 	$(CLANG_TIDY) -p . $(TIDY_FLAGS) $(CLANG_TIDY_FLAGS) $(FILE)
 
+
 # Unit testing targets
 # -----------------------------
 .PHONY: test
@@ -578,17 +691,26 @@ tidy-file:
 .PHONY: test-file
 .PHONY: test-clean
 .PHONY: test-rebuild
+.PHONY: test-serial
+.PHONY: test-pwm
+.PHONY: test-mock-tivaware
 
+# Default unit test execution
 test: test-run
 
-test-build: $(TEST_EXECUTABLES)
-	@test -n "$(strip $(TEST_EXECUTABLES))" || { echo "No unit tests found."; exit 1; }
+# Build selected unit test executables
+test-build: $(TEST_SELECTED_EXECUTABLES)
+	@test -n "$(strip $(TEST_SELECTED_EXECUTABLES))" || { \
+	    echo "No unit tests selected."; \
+	    exit 1; \
+	}
 	@echo "Unit test build completed."
 
+# Execute selected unit test executables
 test-run: test-build
 	@failed=0; \
 	total=0; \
-	for executable in $(TEST_EXECUTABLES); do \
+	for executable in $(TEST_SELECTED_EXECUTABLES); do \
 	    total=$$((total + 1)); \
 	    echo ""; \
 	    echo "[ RUN  ] $$executable"; \
@@ -608,23 +730,50 @@ test-run: test-build
 	echo "Failed:      $$failed"; \
 	test "$$failed" -eq 0
 
+# Execute a selected unit test source file
 test-file:
-	@test -n "$(FILE)" || { echo "Specify FILE=<test-source-file>";  exit 1; }
-	@test -f "$(FILE)" || { echo "Test source file not found: $(FILE)"; exit 1; }
-	@test -n "$(filter $(FILE),$(TEST_SOURCES))" || { echo "FILE must be a discovered unit test."; exit 1; }
-	$(MAKE) $(TEST_BIN_DIR)/$(basename $(notdir $(FILE)))
-	@$(TEST_BIN_DIR)/$(basename $(notdir $(FILE)))
+	@test -n "$(FILE)" || { \
+	    echo "Specify FILE=<test-source-file>"; \
+	    exit 1; \
+	}
+	@test -f "$(FILE)" || { \
+	    echo "Test source file not found: $(FILE)"; \
+	    exit 1; \
+	}
+	@test -n "$(filter $(FILE),$(TEST_SOURCES))" || { \
+	    echo "FILE must be a discovered unit test."; \
+	    exit 1; \
+	}
+	$(MAKE) test-run \
+	    TEST_SELECTED_EXECUTABLES="$(TEST_BIN_DIR)/$(basename $(notdir $(FILE)))"
 
+# Execute SerialPort verification
+test-serial:
+	$(MAKE) test-run \
+	    TEST_SELECTED_EXECUTABLES="$(TEST_SERIAL_EXECUTABLES)"
+
+# Execute PWM verification
+test-pwm:
+	$(MAKE) test-run \
+	    TEST_SELECTED_EXECUTABLES="$(TEST_PWM_EXECUTABLES)"
+
+# Execute TivaWare mock verification
+test-mock-tivaware:
+	$(MAKE) test-file \
+	    FILE="$(TEST_DIR)/test_mock_tivaware.c"
+
+# Remove unit testing build artifacts
 test-clean:
 	$(RM) -r $(TEST_BUILD_DIR)
 
+# Clean, rebuild and execute unit tests
 test-rebuild:
 	$(MAKE) test-clean
 	$(MAKE) test
 
+
 # Code coverage
 # -----------------------------
-
 .PHONY: coverage
 .PHONY: coverage-build
 .PHONY: coverage-run
