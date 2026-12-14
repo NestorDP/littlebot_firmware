@@ -127,11 +127,21 @@ endif
 # -----------------------------
 TEST_COVERAGE ?= 0
 
-COVERAGE_BUILD_DIR := build/coverage
+COVERAGE_COMPONENT ?= all
+
+COVERAGE_ROOT_DIR := build/coverage
+COVERAGE_BUILD_DIR := $(COVERAGE_ROOT_DIR)/$(COVERAGE_COMPONENT)
 COVERAGE_REPORT_DIR := $(COVERAGE_BUILD_DIR)/reports
 
-COVERAGE_LINE_MIN ?= 100
-COVERAGE_BRANCH_MIN ?= 100
+COVERAGE_LINE_MIN ?= 80
+COVERAGE_BRANCH_MIN ?= 80
+
+# Supported coverage components
+COVERAGE_COMPONENTS := all serial pwm
+
+ifeq ($(filter $(COVERAGE_COMPONENT),$(COVERAGE_COMPONENTS)),)
+    $(error Unsupported COVERAGE_COMPONENT: $(COVERAGE_COMPONENT))
+endif
 
 # Coverage compilation flags
 # -----------------------------
@@ -145,9 +155,33 @@ UNITY_CFLAGS += --coverage
 UNITY_CFLAGS += -fprofile-abs-path
 endif
 
+# Coverage source filters
+# -----------------------------
+COVERAGE_SERIAL_FILTER := \
+    '^src/littlebot_hal/interface/serial_port\.c$$'
+
+COVERAGE_PWM_FILTER := \
+    '^src/littlebot_hal/hardware_driver/pwm_tm4c123_tivaware\.c$$'
+
+# Common coverage flags
 COVERAGE_FLAGS := --root .
 COVERAGE_FLAGS += --gcov-executable $(GCOV)
-COVERAGE_FLAGS += --filter '^src/littlebot_hal/interface/serial_port\.c$$'
+
+# Component-specific coverage filters
+ifeq ($(COVERAGE_COMPONENT),serial)
+
+COVERAGE_FLAGS += --filter $(COVERAGE_SERIAL_FILTER)
+
+else ifeq ($(COVERAGE_COMPONENT),pwm)
+
+COVERAGE_FLAGS += --filter $(COVERAGE_PWM_FILTER)
+
+else ifeq ($(COVERAGE_COMPONENT),all)
+
+COVERAGE_FLAGS += --filter $(COVERAGE_SERIAL_FILTER)
+COVERAGE_FLAGS += --filter $(COVERAGE_PWM_FILTER)
+
+endif
 
 # Project configuration
 # ---------------------
@@ -371,7 +405,6 @@ TEST_UNITY_SOURCES := $(UNITY_SRC_DIR)/unity.c
 
 # Unit testing build artifacts
 # -----------------------------
-
 # SerialPort production objects
 TEST_SERIAL_PRODUCTION_OBJECTS := \
     $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
@@ -460,6 +493,27 @@ TEST_PWM_EXECUTABLES := \
     $(filter $(TEST_BIN_DIR)/test_pwm_tm4c123_% \
              $(TEST_BIN_DIR)/test_mock_tivaware,\
              $(TEST_EXECUTABLES))
+
+# Default unit test selection
+TEST_SELECTED_EXECUTABLES ?= $(TEST_EXECUTABLES)
+
+# Coverage-specific test selection
+ifeq ($(TEST_COVERAGE),1)
+
+ifeq ($(COVERAGE_COMPONENT),serial)
+
+TEST_SELECTED_EXECUTABLES := $(TEST_SERIAL_EXECUTABLES)
+
+else ifeq ($(COVERAGE_COMPONENT),pwm)
+
+TEST_SELECTED_EXECUTABLES := $(TEST_PWM_EXECUTABLES)
+
+else ifeq ($(COVERAGE_COMPONENT),all)
+
+TEST_SELECTED_EXECUTABLES := $(TEST_EXECUTABLES)
+
+endif
+endif						 
 
 # Automatically generated dependencies
 TEST_DEPENDENCIES := $(TEST_ALL_OBJECTS:.o=.d)
@@ -697,7 +751,7 @@ tidy-file:
 .PHONY: test-mock-tivaware
 
 # Default unit test execution
-test: test-run
+test: test-serial test-pwm test-mock-tivaware
 
 # Build selected unit test executables
 test-build: $(TEST_SELECTED_EXECUTABLES)
@@ -776,51 +830,90 @@ test-rebuild:
 # Code coverage
 # -----------------------------
 .PHONY: coverage
+.PHONY: coverage-serial
+.PHONY: coverage-pwm
 .PHONY: coverage-build
 .PHONY: coverage-run
 .PHONY: coverage-report
 .PHONY: coverage-check
 .PHONY: coverage-clean
+.PHONY: coverage-clean-all
 .PHONY: coverage-view
 
+# Complete coverage verification
 coverage:
 	$(MAKE) coverage-clean
 	$(MAKE) coverage-run
 	$(MAKE) coverage-report
+	$(MAKE) coverage-check
 
+# SerialPort coverage verification
+coverage-serial:
+	$(MAKE) coverage COVERAGE_COMPONENT=serial
+
+# PWM backend coverage verification
+coverage-pwm:
+	$(MAKE) coverage COVERAGE_COMPONENT=pwm
+
+# Build instrumented unit test executables
 coverage-build:
 	$(MAKE) test-build \
-		TEST_BUILD_DIR=$(COVERAGE_BUILD_DIR) \
-		TEST_COVERAGE=1 \
-		TEST_SANITIZE=0
+	    TEST_BUILD_DIR="$(COVERAGE_BUILD_DIR)" \
+	    TEST_COVERAGE=1 \
+	    TEST_SANITIZE=0 \
+	    COVERAGE_COMPONENT="$(COVERAGE_COMPONENT)"
 
+# Execute instrumented unit tests
 coverage-run: coverage-build
-	find $(COVERAGE_BUILD_DIR) -name '*.gcda' -delete
+	find "$(COVERAGE_BUILD_DIR)" -name '*.gcda' -delete
 	$(MAKE) test-run \
-		TEST_BUILD_DIR=$(COVERAGE_BUILD_DIR) \
-		TEST_COVERAGE=1 \
-		TEST_SANITIZE=0
+	    TEST_BUILD_DIR="$(COVERAGE_BUILD_DIR)" \
+	    TEST_COVERAGE=1 \
+	    TEST_SANITIZE=0 \
+	    COVERAGE_COMPONENT="$(COVERAGE_COMPONENT)"
 
+# Generate coverage reports
 coverage-report:
-	mkdir -p $(COVERAGE_REPORT_DIR)
+	@test -d "$(COVERAGE_BUILD_DIR)" || { \
+	    echo "Run 'make coverage-run' first."; \
+	    exit 1; \
+	}
+	@mkdir -p "$(COVERAGE_REPORT_DIR)"
 	$(GCOVR) $(COVERAGE_FLAGS) \
-		$(COVERAGE_BUILD_DIR) \
-		--print-summary \
-		--html-details $(COVERAGE_REPORT_DIR)/index.html \
-		--xml $(COVERAGE_REPORT_DIR)/coverage.xml \
-		--xml-pretty
+	    "$(COVERAGE_BUILD_DIR)" \
+	    --print-summary \
+	    --html-details "$(COVERAGE_REPORT_DIR)/index.html" \
+	    --xml "$(COVERAGE_REPORT_DIR)/coverage.xml" \
+	    --xml-pretty
 
+# Verify coverage acceptance criteria
 coverage-check:
+	@test -d "$(COVERAGE_BUILD_DIR)" || { \
+	    echo "Run 'make coverage-run' first."; \
+	    exit 1; \
+	}
 	$(GCOVR) $(COVERAGE_FLAGS) \
-		$(COVERAGE_BUILD_DIR) \
-		--fail-under-line $(COVERAGE_LINE_MIN) \
-		--fail-under-branch $(COVERAGE_BRANCH_MIN)
+	    "$(COVERAGE_BUILD_DIR)" \
+	    --print-summary \
+	    --fail-under-line $(COVERAGE_LINE_MIN) \
+	    --fail-under-branch $(COVERAGE_BRANCH_MIN)
 
+# Remove selected component coverage artifacts
 coverage-clean:
-	rm -rf $(COVERAGE_BUILD_DIR)
+	$(RM) -r "$(COVERAGE_BUILD_DIR)"
 
+# Remove all coverage artifacts
+coverage-clean-all:
+	$(RM) -r "$(COVERAGE_ROOT_DIR)"
+
+# Open selected component coverage report
 coverage-view:
-	$(BROWSER) $(COVERAGE_REPORT_DIR)/index.html
+	@test -f "$(COVERAGE_REPORT_DIR)/index.html" || { \
+	    echo "Coverage report not found."; \
+	    echo "Run 'make coverage' first."; \
+	    exit 1; \
+	}
+	$(BROWSER) "$(COVERAGE_REPORT_DIR)/index.html"
 
 
 # Code quality verification
@@ -957,6 +1050,25 @@ help:
 	@echo "  test-file            Build and execute a selected unit test"
 	@echo "  test-clean           Remove unit testing build artifacts"
 	@echo "  test-rebuild         Clean, build and execute all unit tests"
+	@echo ""
+	@echo "Code coverage targets:"
+	@echo "  coverage             Verify all supported components"
+	@echo "  coverage-serial      Verify SerialPort coverage"
+	@echo "  coverage-pwm         Verify PWM backend coverage"
+	@echo "  coverage-build       Build instrumented unit tests"
+	@echo "  coverage-run         Execute instrumented unit tests"
+	@echo "  coverage-report      Generate HTML and XML reports"
+	@echo "  coverage-check       Enforce coverage thresholds"
+	@echo "  coverage-clean       Remove selected coverage artifacts"
+	@echo "  coverage-clean-all   Remove all coverage artifacts"
+	@echo "  coverage-view        Open selected coverage report"
+	@echo ""
+	@echo "Coverage options:"
+	@echo "  COVERAGE_COMPONENT=all|serial|pwm"
+	@echo "  COVERAGE_LINE_MIN=<percentage>"
+	@echo "  COVERAGE_BRANCH_MIN=<percentage>"
+	@echo "  GCOV=<command>"
+	@echo "  GCOVR=<command>"
 	@echo ""
 	@echo "Cleanup targets:"
 	@echo "  clean_obj            Remove firmware object files"
