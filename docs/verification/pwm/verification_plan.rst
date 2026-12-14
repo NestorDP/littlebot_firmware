@@ -16,6 +16,13 @@ PWM Driver Verification Plan
      - Proposed; pending review and execution
    * - Requirements baseline
      - PWM Driver Contract, version 0.1 (proposed)
+   * - Version
+     - 0.2
+   * - Status
+     - Proposed; reconciled with the requirements
+       traceability matrix; pending approval and execution
+   * - Requirements baseline
+     - PWM Driver Contract, version 0.2
 
 Purpose and scope
 -----------------
@@ -146,10 +153,22 @@ Review and static verification objectives
        Confirm or revise proposed hardware policies before approval.
      - CFG-001..003; DUTY-006..008; INIT-005; CH-005
    * - RV-PWM-005
-     - Review bounded waits, rollback, failure status handling and preservation
-       of unrelated resources. Confirm the system inhibit and recovery policy.
-     - INIT-003..004; ERR-001..002; DEINIT-001..004; OWN-004
-
+     - Review argument validation, error precedence,
+       lifecycle state transitions, exclusive ownership,
+       bounded readiness waits, hardware failure detection,
+       initialization rollback, deinitialization failure
+       handling and preservation of unrelated resources.
+ 
+       Confirm that unsuccessful operations preserve the
+       required instance state, ownership and caller
+       output storage.
+ 
+       Confirm the system-level motor inhibit and fault recovery policy.
+     - OWN-001..002; OWN-004;
+       INIT-001; INIT-003..004;
+       DUTY-001..002; VAL-001..006;
+       ERR-001..002; DEINIT-001..004
+ 
 Requirement references omit the common ``PWM-`` prefix throughout this plan.
 Static analysis is not evidence of full MISRA compliance.
 
@@ -273,6 +292,26 @@ Target integration verification objectives
        power stage isolated. Confirm fault-source configuration and inactive
        output behavior. Deferred until the board fault policy is established.
      - ERR-002; OWN-004; CH-005
+   * - IT-PWM-007
+     - Characterize the execution cost and program memory
+       impact of the PWM pulse-width calculation on the
+       target processor.
+   
+       Record minimum, mean and maximum observed execution
+       cycles, execution-time variability, compiler flags
+       and program memory contribution.
+   
+       Compare the results against the approved execution
+       time budget.
+   
+       If the arithmetic representation is modified,
+       demonstrate numerical equivalence against the
+       approved quantization model.
+   
+       Deferred until the execution-time budget and
+       target measurement environment are established.
+     - Supporting characterization for PWM-DUTY-007;
+       SR-PWM-026
 
 Standalone execution sequence
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -437,7 +476,8 @@ is not a pass. Any contract change or deviation requires explicit review.
 References
 ----------
 
-* PWM Driver Contract, version 0.1.
+* PWM Driver Contract, version 0.2.
+* PWM Driver Requirements Traceability Matrix.
 * Littlebot C abstraction and coding standards.
 * Littlebot SerialPort verification documentation.
 * Texas Instruments TM4C123GH6PM data sheet, PWM chapter.

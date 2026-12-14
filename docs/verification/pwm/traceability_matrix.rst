@@ -192,8 +192,10 @@ Duty cycle
      - Measure both endpoints and transitions.
    * - PWM-DUTY-007
      - Nearest realizable duty; ties upward
-     - RV004, UT004, IT002, IT004
-     - Compare quantization and comparator against numerical model.
+     - RV004, UT007, IT002, IT004
+     - Compare quantized pulse widths, comparator values
+       and measured steady-state waveforms against the
+       numerical model defined in the driver contract.
    * - PWM-DUTY-008
      - Update by next complete period
      - RV004, IT002, IT004
