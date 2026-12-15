@@ -27,6 +27,7 @@
 #include "inc/hw_memmap.h"
 #include "inc/hw_types.h"
 #include "driverlib/gpio.h"
+#include "driverlib/interrupt.h"
 #include "driverlib/pin_map.h"
 #include "driverlib/rom.h"
 #include "driverlib/sysctl.h"
@@ -38,8 +39,6 @@
 #include "semphr.h"
 #include "task.h"
 
-#include "littlebot_hal/hardware_driver/motor.h" /* To use motor macros */
-// #include "littlebot_firmware/serial_wrapper.h"
 #include "littlebot_firmware/task_motor_controller.h"
 #include "littlebot_firmware/task_communication.h"
 #include "littlebot_firmware/priorities.h"
@@ -104,12 +103,12 @@ int main(void) {
     }
    
     /* Create the LEFT MOTOR CONTROLLER task. */
-    if(MotorControllerTaskInit(LEFT, "Motor left") != 0) {
+    if(MotorControllerTaskInit("Motor left") != 0) {
         while(1) {}
     }
 
     /* Create the RIGHT MOTOR CONTROLLER task. */
-    if(MotorControllerTaskInit(RIGHT, "Motor right") != 0) {
+    if(MotorControllerTaskInit("Motor right") != 0) {
         while(1) {}
     }
 

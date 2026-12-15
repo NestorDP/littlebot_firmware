@@ -36,12 +36,10 @@
 #include "semphr.h"
 
 #include "littlebot_firmware/priorities.h"
-#include "littlebot_firmware/motor_wrapper.h"
-// #include "littlebot_firmware/serial_wrapper.h"
 #include "littlebot_firmware/pid_controller.h"
 
 extern uint8_t side_m;
 
-extern uint32_t MotorControllerTaskInit(uint8_t side, const char *name);
+extern uint32_t MotorControllerTaskInit(const char *name);
 
 #endif // TASK_MOTOR_CONTROLLER_R_H__

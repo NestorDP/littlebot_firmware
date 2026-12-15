@@ -720,6 +720,7 @@ CLANG_TIDY_FLAGS += --extra-arg=--target=arm-none-eabi
 CLANG_TIDY_FLAGS += --extra-arg=--sysroot=$(ARM_SYSROOT)
 CLANG_TIDY_FLAGS += --extra-arg=-isystem
 CLANG_TIDY_FLAGS += --extra-arg=$(ARM_SYSROOT)/include
+CLANG_TIDY_FLAGS += --extra-arg=-Wno-unknown-warning-option
 
 TIDY_FLAGS ?=
 

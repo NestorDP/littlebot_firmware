@@ -10,3 +10,4 @@ for the Littlebot firmware modules.
 
    serial_port/index
    pwm/index
+   motor/index
