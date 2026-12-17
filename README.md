@@ -22,7 +22,7 @@ The following diagrams provide an overview of the current design.
 
 ### Hardware and firmware architecture
 
-![Littlebot firmware architecture](docs/images/arquitetura_tivac.png)
+![Littlebot firmware architecture](docs/images/arquitetura_tivac_2.png)
 
 ### Communication protocol
 
