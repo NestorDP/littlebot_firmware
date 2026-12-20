@@ -37,8 +37,8 @@
  * standard.
  *
  * @warning The driver is not thread-safe.
- * @warning All accesses to the shared PWM instance shall be
- * serialized by the caller.
+ * @warning The caller shall serialize complete Motor operations (including
+ * both instances and reads), ownership transitions and all shared PWM access.
  * @warning The driver shall not be called from an ISR.
  */
 
@@ -53,7 +53,8 @@ typedef enum {
     MOTOR_TM4C123_ERROR_BUSY,
     MOTOR_TM4C123_ERROR_IO,
     MOTOR_TM4C123_ERROR_PWM,
-    MOTOR_TM4C123_ERROR_REVERSAL_REQUIRED
+    MOTOR_TM4C123_ERROR_REVERSAL_REQUIRED,
+    MOTOR_TM4C123_ERROR_FAULTED
 
 } MotorTm4c123Status;
 
@@ -88,7 +89,7 @@ typedef struct {
  * @warning Members are implementation details and shall not
  * be modified directly by application code.
  *
- * @warning An initialized instance shall not be copied,
+ * @warning An owned instance (including faulted initialization) shall not be copied,
  * moved or externally reset.
  */
 typedef struct {
@@ -107,6 +108,12 @@ typedef struct {
     /** Driver initialization state. */
     bool initialized;
 
+    /** Latched dependency failure; normal operations are prohibited. */
+    bool faulted;
+
+    /** Direction GPIO configuration completed during initialization. */
+    bool direction_configured;
+
 } MotorTm4c123;
 
 /**
@@ -115,7 +122,8 @@ typedef struct {
  * @param[in,out] self Motor driver instance.
  * @param[in] config Motor configuration.
  *
- * @pre The shared PWM driver has been initialized.
+ * @pre The shared PWM driver has been initialized and the allocated
+ * channel is inactive. The system prevents physical actuation during startup.
  * @pre Instance storage has been zero-initialized.
  * @pre Configuration storage does not overlap the instance.
  * @pre The caller has exclusive access to the hardware.
@@ -126,6 +134,10 @@ typedef struct {
  * The configuration pointer is not retained.
  *
  * @note The shared PWM driver lifecycle is not modified.
+ * @warning If hardware preparation fails after reserving the side, ownership
+ * is retained in the faulted state even though Init failed. Inhibit physical
+ * actuation; quiesce callers and recover with Deinit before reuse.
+ * A failed PWM dependency validation before reservation leaves no owner.
  */
 MotorTm4c123Status MotorTm4c123_Init(MotorTm4c123 *self, const MotorTm4c123Config *config);
 
@@ -153,6 +165,8 @@ MotorTm4c123Status MotorTm4c123_Init(MotorTm4c123 *self, const MotorTm4c123Confi
  *
  * @post On success, the requested effort is stored.
  *
+ * @warning On IO or PWM failure, the driver attempts a bounded disable/cleanup,
+ * latches a fault and requires system inhibit and controlled recovery.
  * @warning This operation does not measure motor velocity
  * or motor current.
  */
@@ -169,6 +183,7 @@ MotorTm4c123Status MotorTm4c123_SetEffort(MotorTm4c123 *self, float effort);
  *
  * @post Output storage is modified only on success.
  *
+ * @retval MOTOR_TM4C123_ERROR_FAULTED Fault latched; output unchanged.
  * @note The returned value represents a command,
  * not measured motor torque or velocity.
  */
@@ -183,7 +198,8 @@ MotorTm4c123Status MotorTm4c123_GetEffort(const MotorTm4c123 *self, float *effor
  * its duty command is cleared, both direction inputs are
  * LOW and the stored effort is zero.
  *
- * @note This operation is idempotent.
+ * @note This operation is idempotent in the normal initialized lifecycle.
+ * @retval MOTOR_TM4C123_ERROR_FAULTED Use controlled Deinit for recovery.
  *
  * @warning Successful return does not imply that the
  * physical motor has stopped rotating.
@@ -197,6 +213,10 @@ MotorTm4c123Status MotorTm4c123_Stop(MotorTm4c123 *self);
  *
  * @pre All users of the instance have been quiesced.
  * @pre The shared PWM driver remains initialized.
+ * @pre For fault recovery, the system has independently inhibited actuation.
+ * @note Deinit is permitted after an owned partial Init failure.
+ * @note For faulted initialization before GPIO configuration, Deinit disables
+ * the channel and clears its duty without touching unconfigured GPIO.
  *
  * @post On success, the motor is disabled and ownership
  * of its resources is released.
