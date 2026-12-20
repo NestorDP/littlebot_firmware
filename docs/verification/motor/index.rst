@@ -8,11 +8,13 @@ motor driver. The normative proposed behavior is described in
 :ref:`motor-driver-contract`.
 
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
 
    verification_plan
    traceability_matrix
    verification_report
+   baseline_review
+   baseline_resolution
 
 Verification is separated into host-based interface/backend tests and target
 integration tests. A passing dependency regression is a prerequisite, not a

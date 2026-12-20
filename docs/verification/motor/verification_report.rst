@@ -197,7 +197,7 @@ configuration and evidence filenames. Each case result should reference the
 corresponding log or capture and include actual observations.
 
 Anomalies and deviations
------------------------
+------------------------
 
 No execution findings are available. This does not establish absence of defects.
 Record each anomaly with an identifier, affected requirement/case, severity,
