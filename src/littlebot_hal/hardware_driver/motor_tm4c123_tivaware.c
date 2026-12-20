@@ -93,8 +93,12 @@ static bool IsValidEffort(float effort) {
     return (effort >= -1.0F) && (effort <= 1.0F);
 }
 
+static bool IsOwned(const MotorTm4c123 *self) {
+    return IsValidSide(self->side) && (motor_owners[self->side] == self);
+}
+
 static bool IsInitialized(const MotorTm4c123 *self) {
-    return self->initialized && IsValidSide(self->side) && (motor_owners[self->side] == self);
+    return self->initialized && IsOwned(self);
 }
 
 /* Private peripheral functions
@@ -102,11 +106,14 @@ static bool IsInitialized(const MotorTm4c123 *self) {
 static bool WaitPeripheralReady(uint32_t peripheral) {
     uint32_t timeout = MOTOR_READY_TIMEOUT;
 
-    while ((!SysCtlPeripheralReady(peripheral)) && (timeout > 0U)) {
+    while (timeout > 0U) {
+        if (SysCtlPeripheralReady(peripheral)) {
+            return true;
+        }
         timeout--;
     }
 
-    return SysCtlPeripheralReady(peripheral);
+    return false;
 }
 
 static void SetDirection(const MotorHardware *hardware, MotorDirection direction) {
@@ -172,68 +179,76 @@ static void ResetInstance(MotorTm4c123 *self) {
     self->side = MOTOR_SIDE_COUNT;
     self->effort = 0.0F;
     self->initialized = false;
+    self->faulted = false;
+    self->direction_configured = false;
 }
 
-static MotorTm4c123Status
-PrepareMotorHardware(const MotorTm4c123Config *config, const MotorHardware *hardware) {
+/*
+ * Quiesce only the owned channel. Do not write direction pins or update
+ * duty unless the PWM dependency has accepted the disable request.
+ * A successful return is a command-level result, not a measured pin state.
+ */
+static MotorTm4c123Status Quiesce(MotorTm4c123 *self) {
     MotorTm4c123Status status = MOTOR_TM4C123_OK;
-    float previous_duty = 0.0F;
+    const MotorHardware *hardware = &motor_hardware[self->side];
 
-    /*
-     * Verify that the borrowed PWM instance accepts operations
-     * on the allocated channel without accessing its members.
-     */
-    if (PwmTm4c123_GetDutyCycle(config->pwm, hardware->pwm_channel, &previous_duty) !=
-        PWM_TM4C123_OK) {
+    if (PwmTm4c123_DisableChannel(self->pwm, self->channel) != PWM_TM4C123_OK) {
+        return MOTOR_TM4C123_ERROR_PWM;
+    }
 
-        status = MOTOR_TM4C123_ERROR_PWM;
-
-    } else {
-        SysCtlPeripheralEnable(hardware->gpio_peripheral);
-
-        if (!WaitPeripheralReady(hardware->gpio_peripheral)) {
-            status = MOTOR_TM4C123_ERROR_IO;
-
-        } else if ((PwmTm4c123_DisableChannel(config->pwm, hardware->pwm_channel) != PWM_TM4C123_OK
-                   ) ||
-                   (PwmTm4c123_SetDutyCycle(config->pwm, hardware->pwm_channel, 0.0F) !=
-                    PWM_TM4C123_OK)) {
-            status = MOTOR_TM4C123_ERROR_PWM;
-
+    if (self->direction_configured) {
+        if (SysCtlPeripheralReady(hardware->gpio_peripheral)) {
+            SetDirection(hardware, MOTOR_DIRECTION_NONE);
         } else {
-            ConfigureDirectionGpio(hardware);
+            status = MOTOR_TM4C123_ERROR_IO;
+        }
+    }
+
+    /* Still clear the stored duty when GPIO is unavailable. */
+    if (PwmTm4c123_SetDutyCycle(self->pwm, self->channel, 0.0F) != PWM_TM4C123_OK) {
+        if (status == MOTOR_TM4C123_OK) {
+            status = MOTOR_TM4C123_ERROR_PWM;
         }
     }
 
     return status;
 }
 
-static MotorTm4c123Status ApplyStop(MotorTm4c123 *self) {
-    MotorTm4c123Status status = MOTOR_TM4C123_OK;
+/* Preserve the primary error; recovery must not silently permit a restart. */
+static void LatchFault(MotorTm4c123 *self) {
+    self->faulted = true;
+    /* One bounded cleanup attempt; any outcome requires external inhibit. */
+    (void)Quiesce(self);
+}
 
-    const MotorHardware *hardware = &motor_hardware[self->side];
-
-    /*
-     * Disable the bridge before changing direction inputs.
-     */
+static MotorTm4c123Status PrepareMotorHardware(MotorTm4c123 *self, const MotorHardware *hardware) {
     if (PwmTm4c123_DisableChannel(self->pwm, self->channel) != PWM_TM4C123_OK) {
+        return MOTOR_TM4C123_ERROR_PWM;
+    }
 
-        status = MOTOR_TM4C123_ERROR_PWM;
+    if (PwmTm4c123_SetDutyCycle(self->pwm, self->channel, 0.0F) != PWM_TM4C123_OK) {
+        return MOTOR_TM4C123_ERROR_PWM;
+    }
 
-    } else if (!SysCtlPeripheralReady(hardware->gpio_peripheral)) {
+    SysCtlPeripheralEnable(hardware->gpio_peripheral);
 
-        status = MOTOR_TM4C123_ERROR_IO;
+    if (!WaitPeripheralReady(hardware->gpio_peripheral)) {
+        return MOTOR_TM4C123_ERROR_IO;
+    }
 
+    ConfigureDirectionGpio(hardware);
+    self->direction_configured = true;
+
+    return MOTOR_TM4C123_OK;
+}
+
+static MotorTm4c123Status ApplyStop(MotorTm4c123 *self) {
+    MotorTm4c123Status status = Quiesce(self);
+
+    if (status == MOTOR_TM4C123_OK) {
+        self->effort = 0.0F;
     } else {
-        SetDirection(hardware, MOTOR_DIRECTION_NONE);
-
-        if (PwmTm4c123_SetDutyCycle(self->pwm, self->channel, 0.0F) != PWM_TM4C123_OK) {
-
-            status = MOTOR_TM4C123_ERROR_PWM;
-
-        } else {
-            self->effort = 0.0F;
-        }
+        LatchFault(self);
     }
 
     return status;
@@ -283,6 +298,10 @@ static MotorTm4c123Status ApplyEffort(MotorTm4c123 *self, float effort) {
         }
     }
 
+    if (status != MOTOR_TM4C123_OK) {
+        LatchFault(self);
+    }
+
     return status;
 }
 
@@ -295,6 +314,9 @@ MotorTm4c123Status MotorTm4c123_Init(MotorTm4c123 *self, const MotorTm4c123Confi
         (!IsValidSide(config->side))) {
         status = MOTOR_TM4C123_ERROR_INVALID_ARGUMENT;
 
+    } else if (self->faulted && IsOwned(self)) {
+        status = MOTOR_TM4C123_ERROR_FAULTED;
+
     } else if (self->initialized) {
         status = MOTOR_TM4C123_ERROR_ALREADY_INITIALIZED;
 
@@ -303,17 +325,30 @@ MotorTm4c123Status MotorTm4c123_Init(MotorTm4c123 *self, const MotorTm4c123Confi
 
     } else {
         const MotorHardware *hardware = &motor_hardware[config->side];
+        float previous_duty = 0.0F;
 
-        status = PrepareMotorHardware(config, hardware);
-
-        if (status == MOTOR_TM4C123_OK) {
+        /* Validate the borrowed root without claiming or touching hardware. */
+        if (PwmTm4c123_GetDutyCycle(config->pwm, hardware->pwm_channel, &previous_duty) !=
+            PWM_TM4C123_OK) {
+            status = MOTOR_TM4C123_ERROR_PWM;
+        } else {
+            /* Reserve the side before the first hardware mutation. */
             self->pwm = config->pwm;
             self->channel = hardware->pwm_channel;
             self->side = config->side;
             self->effort = 0.0F;
-            self->initialized = true;
-
+            self->initialized = false;
+            self->faulted = false;
+            self->direction_configured = false;
             motor_owners[self->side] = self;
+
+            status = PrepareMotorHardware(self, hardware);
+
+            if (status == MOTOR_TM4C123_OK) {
+                self->initialized = true;
+            } else {
+                LatchFault(self);
+            }
         }
     }
 
@@ -325,6 +360,9 @@ MotorTm4c123Status MotorTm4c123_SetEffort(MotorTm4c123 *self, float effort) {
 
     if ((self == NULL) || (!IsValidEffort(effort))) {
         status = MOTOR_TM4C123_ERROR_INVALID_ARGUMENT;
+
+    } else if (self->faulted && IsOwned(self)) {
+        status = MOTOR_TM4C123_ERROR_FAULTED;
 
     } else if (!IsInitialized(self)) {
         status = MOTOR_TM4C123_ERROR_NOT_INITIALIZED;
@@ -348,6 +386,9 @@ MotorTm4c123Status MotorTm4c123_GetEffort(const MotorTm4c123 *self, float *effor
     if ((self == NULL) || (effort == NULL)) {
         status = MOTOR_TM4C123_ERROR_INVALID_ARGUMENT;
 
+    } else if (self->faulted && IsOwned(self)) {
+        status = MOTOR_TM4C123_ERROR_FAULTED;
+
     } else if (!IsInitialized(self)) {
         status = MOTOR_TM4C123_ERROR_NOT_INITIALIZED;
 
@@ -363,6 +404,9 @@ MotorTm4c123Status MotorTm4c123_Stop(MotorTm4c123 *self) {
 
     if (self == NULL) {
         status = MOTOR_TM4C123_ERROR_INVALID_ARGUMENT;
+
+    } else if (self->faulted && IsOwned(self)) {
+        status = MOTOR_TM4C123_ERROR_FAULTED;
 
     } else if (!IsInitialized(self)) {
         status = MOTOR_TM4C123_ERROR_NOT_INITIALIZED;
@@ -380,17 +424,20 @@ MotorTm4c123Status MotorTm4c123_Deinit(MotorTm4c123 *self) {
     if (self == NULL) {
         status = MOTOR_TM4C123_ERROR_INVALID_ARGUMENT;
 
-    } else if (!IsInitialized(self)) {
+    } else if (!IsOwned(self) || (!self->initialized && !self->faulted)) {
         status = MOTOR_TM4C123_ERROR_NOT_INITIALIZED;
 
     } else {
-        status = ApplyStop(self);
+        /* Recovery is permitted only with users quiesced and external inhibit. */
+        status = Quiesce(self);
 
         if (status == MOTOR_TM4C123_OK) {
             motor_owners[self->side] = NULL;
-
             ResetInstance(self);
+        } else {
+            self->faulted = true;
         }
     }
+
     return status;
 }

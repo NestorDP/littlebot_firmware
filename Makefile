@@ -133,11 +133,16 @@ COVERAGE_ROOT_DIR := build/coverage
 COVERAGE_BUILD_DIR := $(COVERAGE_ROOT_DIR)/$(COVERAGE_COMPONENT)
 COVERAGE_REPORT_DIR := $(COVERAGE_BUILD_DIR)/reports
 
+ifeq ($(COVERAGE_COMPONENT),motor)
+COVERAGE_LINE_MIN ?= 85
+COVERAGE_BRANCH_MIN ?= 85
+else
 COVERAGE_LINE_MIN ?= 80
 COVERAGE_BRANCH_MIN ?= 80
+endif
 
 # Supported coverage components
-COVERAGE_COMPONENTS := all serial pwm
+COVERAGE_COMPONENTS := all serial pwm motor
 
 ifeq ($(filter $(COVERAGE_COMPONENT),$(COVERAGE_COMPONENTS)),)
     $(error Unsupported COVERAGE_COMPONENT: $(COVERAGE_COMPONENT))
@@ -163,6 +168,9 @@ COVERAGE_SERIAL_FILTER := \
 COVERAGE_PWM_FILTER := \
     '^src/littlebot_hal/hardware_driver/pwm_tm4c123_tivaware\.c$$'
 
+COVERAGE_MOTOR_FILTER := \
+    '^src/littlebot_hal/hardware_driver/motor_tm4c123_tivaware\.c$$'
+
 # Common coverage flags
 COVERAGE_FLAGS := --root .
 COVERAGE_FLAGS += --gcov-executable $(GCOV)
@@ -176,10 +184,15 @@ else ifeq ($(COVERAGE_COMPONENT),pwm)
 
 COVERAGE_FLAGS += --filter $(COVERAGE_PWM_FILTER)
 
+else ifeq ($(COVERAGE_COMPONENT),motor)
+
+COVERAGE_FLAGS += --filter $(COVERAGE_MOTOR_FILTER)
+
 else ifeq ($(COVERAGE_COMPONENT),all)
 
 COVERAGE_FLAGS += --filter $(COVERAGE_SERIAL_FILTER)
 COVERAGE_FLAGS += --filter $(COVERAGE_PWM_FILTER)
+COVERAGE_FLAGS += --filter $(COVERAGE_MOTOR_FILTER)
 
 endif
 
@@ -377,6 +390,10 @@ TEST_SERIAL_PRODUCTION_SOURCES := src/littlebot_hal/interface/serial_port.c
 # PWM production sources
 TEST_PWM_PRODUCTION_SOURCES := src/littlebot_hal/hardware_driver/pwm_tm4c123_tivaware.c
 
+# Motor production source and unit-only PWM dependency
+TEST_MOTOR_PRODUCTION_SOURCES := src/littlebot_hal/hardware_driver/motor_tm4c123_tivaware.c
+TEST_MOTOR_PWM_MOCK_SOURCES := $(TEST_MOCK_DIR)/mock_pwm_dependency.c
+
 # SerialPort mock sources
 TEST_SERIAL_MOCK_SOURCES := $(wildcard $(TEST_MOCK_DIR)/mock_serial*.c)
 
@@ -414,6 +431,10 @@ TEST_SERIAL_PRODUCTION_OBJECTS := \
 TEST_PWM_PRODUCTION_OBJECTS := \
     $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,\
         $(TEST_PWM_PRODUCTION_SOURCES))
+
+# Motor production and PWM dependency mock objects
+TEST_MOTOR_PRODUCTION_OBJECTS := $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,$(TEST_MOTOR_PRODUCTION_SOURCES))
+TEST_MOTOR_PWM_MOCK_OBJECTS := $(patsubst %.c,$(TEST_OBJ_DIR)/%.o,$(TEST_MOTOR_PWM_MOCK_SOURCES))
 
 # SerialPort mock objects
 TEST_SERIAL_MOCK_OBJECTS := \
@@ -469,8 +490,24 @@ TEST_PWM_VERIFICATION_OBJECTS := \
     $(TEST_PWM_FIXTURE_OBJECTS) \
     $(TEST_UNITY_OBJECTS)
 
+# Motor unit verification: real Motor, mock PWM API and mock TivaWare.
+TEST_MOTOR_VERIFICATION_OBJECTS := \
+    $(TEST_MOTOR_PRODUCTION_OBJECTS) \
+    $(TEST_MOTOR_PWM_MOCK_OBJECTS) \
+    $(TEST_TIVAWARE_MOCK_OBJECTS) \
+    $(TEST_UNITY_OBJECTS)
+
+# Motor-PWM component verification: real Motor AND real PWM; never link mock PWM.
+TEST_MOTOR_PWM_VERIFICATION_OBJECTS := \
+    $(TEST_MOTOR_PRODUCTION_OBJECTS) \
+    $(TEST_PWM_PRODUCTION_OBJECTS) \
+    $(TEST_TIVAWARE_MOCK_OBJECTS) \
+    $(TEST_UNITY_OBJECTS)
+
 # Complete object list
 TEST_ALL_OBJECTS := \
+    $(TEST_MOTOR_PRODUCTION_OBJECTS) \
+    $(TEST_MOTOR_PWM_MOCK_OBJECTS) \
     $(TEST_SERIAL_PRODUCTION_OBJECTS) \
     $(TEST_PWM_PRODUCTION_OBJECTS) \
     $(TEST_SERIAL_MOCK_OBJECTS) \
@@ -494,6 +531,13 @@ TEST_PWM_EXECUTABLES := \
              $(TEST_BIN_DIR)/test_mock_tivaware,\
              $(TEST_EXECUTABLES))
 
+TEST_MOTOR_EXECUTABLES := \
+    $(filter $(TEST_BIN_DIR)/test_motor_tm4c123_% \
+             $(TEST_BIN_DIR)/test_mock_pwm_dependency,$(TEST_EXECUTABLES))
+
+TEST_MOTOR_PWM_EXECUTABLES := \
+    $(filter $(TEST_BIN_DIR)/test_motor_pwm_%,$(TEST_EXECUTABLES))
+
 # Default unit test selection
 TEST_SELECTED_EXECUTABLES ?= $(TEST_EXECUTABLES)
 
@@ -507,6 +551,10 @@ TEST_SELECTED_EXECUTABLES := $(TEST_SERIAL_EXECUTABLES)
 else ifeq ($(COVERAGE_COMPONENT),pwm)
 
 TEST_SELECTED_EXECUTABLES := $(TEST_PWM_EXECUTABLES)
+
+else ifeq ($(COVERAGE_COMPONENT),motor)
+
+TEST_SELECTED_EXECUTABLES := $(TEST_MOTOR_EXECUTABLES)
 
 else ifeq ($(COVERAGE_COMPONENT),all)
 
@@ -626,6 +674,27 @@ $(TEST_BIN_DIR)/test_serial_port_%: \
 $(TEST_BIN_DIR)/test_pwm_tm4c123_%: \
     $(TEST_OBJ_DIR)/$(TEST_DIR)/test_pwm_tm4c123_%.o \
     $(TEST_PWM_VERIFICATION_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
+# Unit-only PWM dependency self-test
+$(TEST_BIN_DIR)/test_mock_pwm_dependency: \
+    $(TEST_OBJ_DIR)/$(TEST_DIR)/test_mock_pwm_dependency.o \
+    $(TEST_MOTOR_PWM_MOCK_OBJECTS) $(TEST_TIVAWARE_MOCK_VERIFICATION_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
+# Isolated Motor unit tests
+$(TEST_BIN_DIR)/test_motor_tm4c123_%: \
+    $(TEST_OBJ_DIR)/$(TEST_DIR)/test_motor_tm4c123_%.o \
+    $(TEST_MOTOR_VERIFICATION_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
+# Real Motor-PWM component integration
+$(TEST_BIN_DIR)/test_motor_pwm_%: \
+    $(TEST_OBJ_DIR)/$(TEST_DIR)/test_motor_pwm_%.o \
+    $(TEST_MOTOR_PWM_VERIFICATION_OBJECTS)
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
 
@@ -750,9 +819,12 @@ tidy-file:
 .PHONY: test-serial
 .PHONY: test-pwm
 .PHONY: test-mock-tivaware
+.PHONY: test-motor
+.PHONY: test-motor-pwm
+.PHONY: test-mock-pwm-dependency
 
 # Default unit test execution
-test: test-serial test-pwm test-mock-tivaware
+test: test-run
 
 # Build selected unit test executables
 test-build: $(TEST_SELECTED_EXECUTABLES)
@@ -764,6 +836,10 @@ test-build: $(TEST_SELECTED_EXECUTABLES)
 
 # Execute selected unit test executables
 test-run: test-build
+	$(RUN_SELECTED_TESTS)
+
+define RUN_SELECTED_TESTS
+	@test -n "$(strip $(TEST_SELECTED_EXECUTABLES))" || { echo "No tests selected."; exit 1; }
 	@failed=0; \
 	total=0; \
 	for executable in $(TEST_SELECTED_EXECUTABLES); do \
@@ -785,6 +861,7 @@ test-run: test-build
 	echo "Passed:      $$((total - failed))"; \
 	echo "Failed:      $$failed"; \
 	test "$$failed" -eq 0
+endef
 
 # Execute a selected unit test source file
 test-file:
@@ -804,19 +881,33 @@ test-file:
 	    TEST_SELECTED_EXECUTABLES="$(TEST_BIN_DIR)/$(basename $(notdir $(FILE)))"
 
 # Execute SerialPort verification
-test-serial:
-	$(MAKE) test-run \
-	    TEST_SELECTED_EXECUTABLES="$(TEST_SERIAL_EXECUTABLES)"
+test-serial: private override TEST_SELECTED_EXECUTABLES := $(TEST_SERIAL_EXECUTABLES)
+test-serial: $(TEST_SERIAL_EXECUTABLES)
+	$(RUN_SELECTED_TESTS)
 
 # Execute PWM verification
-test-pwm:
-	$(MAKE) test-run \
-	    TEST_SELECTED_EXECUTABLES="$(TEST_PWM_EXECUTABLES)"
+test-pwm: private override TEST_SELECTED_EXECUTABLES := $(TEST_PWM_EXECUTABLES)
+test-pwm: $(TEST_PWM_EXECUTABLES)
+	$(RUN_SELECTED_TESTS)
 
 # Execute TivaWare mock verification
-test-mock-tivaware:
-	$(MAKE) test-file \
-	    FILE="$(TEST_DIR)/test_mock_tivaware.c"
+test-mock-tivaware: private override TEST_SELECTED_EXECUTABLES := $(TEST_BIN_DIR)/test_mock_tivaware
+test-mock-tivaware: $(TEST_BIN_DIR)/test_mock_tivaware
+	$(RUN_SELECTED_TESTS)
+
+# Execute isolated Motor tests (including dependency mock self-test)
+test-motor: private override TEST_SELECTED_EXECUTABLES := $(TEST_MOTOR_EXECUTABLES)
+test-motor: $(TEST_MOTOR_EXECUTABLES)
+	$(RUN_SELECTED_TESTS)
+
+# Execute production Motor-PWM component integration tests
+test-motor-pwm: private override TEST_SELECTED_EXECUTABLES := $(TEST_MOTOR_PWM_EXECUTABLES)
+test-motor-pwm: $(TEST_MOTOR_PWM_EXECUTABLES)
+	$(RUN_SELECTED_TESTS)
+
+test-mock-pwm-dependency: private override TEST_SELECTED_EXECUTABLES := $(TEST_BIN_DIR)/test_mock_pwm_dependency
+test-mock-pwm-dependency: $(TEST_BIN_DIR)/test_mock_pwm_dependency
+	$(RUN_SELECTED_TESTS)
 
 # Remove unit testing build artifacts
 test-clean:
@@ -833,6 +924,7 @@ test-rebuild:
 .PHONY: coverage
 .PHONY: coverage-serial
 .PHONY: coverage-pwm
+.PHONY: coverage-motor
 .PHONY: coverage-build
 .PHONY: coverage-run
 .PHONY: coverage-report
@@ -855,6 +947,10 @@ coverage-serial:
 # PWM backend coverage verification
 coverage-pwm:
 	$(MAKE) coverage COVERAGE_COMPONENT=pwm
+
+# Isolated Motor structural coverage (baseline target: 85% line/branch)
+coverage-motor:
+	$(MAKE) coverage COVERAGE_COMPONENT=motor
 
 # Build instrumented unit test executables
 coverage-build:
@@ -1045,9 +1141,12 @@ help:
 	@echo "  check                Run complete code quality verification"
 	@echo ""
 	@echo "Unit testing targets:"
-	@echo "  test                 Build and execute all unit tests"
+	@echo "  test                 Build and execute all host tests"
 	@echo "  test-build           Compile and link all unit tests"
-	@echo "  test-run             Build and execute all unit tests"
+	@echo "  test-motor           Execute isolated Motor unit tests"
+	@echo "  test-motor-pwm       Execute Motor-PWM component integration tests"
+	@echo "  test-mock-pwm-dependency  Verify PWM dependency mock"
+	@echo "  test-run             Build and execute selected host tests"
 	@echo "  test-file            Build and execute a selected unit test"
 	@echo "  test-clean           Remove unit testing build artifacts"
 	@echo "  test-rebuild         Clean, build and execute all unit tests"
@@ -1056,6 +1155,7 @@ help:
 	@echo "  coverage             Verify all supported components"
 	@echo "  coverage-serial      Verify SerialPort coverage"
 	@echo "  coverage-pwm         Verify PWM backend coverage"
+	@echo "  coverage-motor       Verify isolated Motor coverage (85% target)"
 	@echo "  coverage-build       Build instrumented unit tests"
 	@echo "  coverage-run         Execute instrumented unit tests"
 	@echo "  coverage-report      Generate HTML and XML reports"
@@ -1065,7 +1165,7 @@ help:
 	@echo "  coverage-view        Open selected coverage report"
 	@echo ""
 	@echo "Coverage options:"
-	@echo "  COVERAGE_COMPONENT=all|serial|pwm"
+	@echo "  COVERAGE_COMPONENT=all|serial|pwm|motor"
 	@echo "  COVERAGE_LINE_MIN=<percentage>"
 	@echo "  COVERAGE_BRANCH_MIN=<percentage>"
 	@echo "  GCOV=<command>"
