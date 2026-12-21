@@ -12,3 +12,7 @@ Description of the Littlebot firmware architecture and its main components.
   pwm_driver_contract
   motor_driver_contract
   ADR-FW001
+  encoder_hardware_review
+  encoder_driver_contract
+  encoder_requirements
+  encoder_design
