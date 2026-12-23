@@ -5,7 +5,7 @@
 #include "inc/hw_pwm.h"
 MockTivaware mock;
 void MockTivaware_Reset(void) {
-    mock = (MockTivaware){.gpio_ready=true,.pwm_ready=true,.port_d={.ready=true},.port_e={.ready=true}};
+    mock = (MockTivaware){.gpio_ready=true,.pwm_ready=true,.port_c={.ready=true},.port_d={.ready=true},.port_e={.ready=true},.port_f={.ready=true},.qei0={.ready=true},.qei1={.ready=true}};
     MockHwreg_Reset();
 }
 void MockTivaware_Record(MockEvent event, uint32_t arg, uint32_t value) {
@@ -25,4 +25,18 @@ void MockTivaware_Record(MockEvent event, uint32_t arg, uint32_t value) {
 void MockTivaware_RecordGpio(MockEvent event, uint32_t base, uint32_t pins, uint32_t value) {
     MockTivaware_Record(event, pins, value);
     mock.log[mock.count - 1U].base = base;
+}
+
+MockGpioPort *MockTivaware_Port(uint32_t base) {
+    switch (base) {
+        case GPIO_PORTC_BASE: return &mock.port_c;
+        case GPIO_PORTD_BASE: return &mock.port_d;
+        case GPIO_PORTE_BASE: return &mock.port_e;
+        case GPIO_PORTF_BASE: return &mock.port_f;
+        default: TEST_FAIL_MESSAGE("Unsupported GPIO port"); return NULL;
+    }
+}
+MockQei *MockTivaware_Qei(uint32_t base) {
+    TEST_ASSERT_TRUE(base == QEI0_BASE || base == QEI1_BASE);
+    return base == QEI0_BASE ? &mock.qei0 : &mock.qei1;
 }

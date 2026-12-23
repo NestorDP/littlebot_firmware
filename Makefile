@@ -133,7 +133,7 @@ COVERAGE_ROOT_DIR := build/coverage
 COVERAGE_BUILD_DIR := $(COVERAGE_ROOT_DIR)/$(COVERAGE_COMPONENT)
 COVERAGE_REPORT_DIR := $(COVERAGE_BUILD_DIR)/reports
 
-ifeq ($(COVERAGE_COMPONENT),motor)
+ifneq ($(filter $(COVERAGE_COMPONENT),motor encoder),)
 COVERAGE_LINE_MIN ?= 85
 COVERAGE_BRANCH_MIN ?= 85
 else
@@ -142,7 +142,7 @@ COVERAGE_BRANCH_MIN ?= 80
 endif
 
 # Supported coverage components
-COVERAGE_COMPONENTS := all serial pwm motor
+COVERAGE_COMPONENTS := all serial pwm motor encoder
 
 ifeq ($(filter $(COVERAGE_COMPONENT),$(COVERAGE_COMPONENTS)),)
     $(error Unsupported COVERAGE_COMPONENT: $(COVERAGE_COMPONENT))
@@ -171,6 +171,9 @@ COVERAGE_PWM_FILTER := \
 COVERAGE_MOTOR_FILTER := \
     '^src/littlebot_hal/hardware_driver/motor_tm4c123_tivaware\.c$$'
 
+COVERAGE_ENCODER_FILTER := \
+    '^src/littlebot_hal/hardware_driver/encoder_tm4c123_tivaware\.c$$'
+
 # Common coverage flags
 COVERAGE_FLAGS := --root .
 COVERAGE_FLAGS += --gcov-executable $(GCOV)
@@ -182,10 +185,13 @@ else ifeq ($(COVERAGE_COMPONENT),pwm)
 COVERAGE_FLAGS += --filter $(COVERAGE_PWM_FILTER)
 else ifeq ($(COVERAGE_COMPONENT),motor)
 COVERAGE_FLAGS += --filter $(COVERAGE_MOTOR_FILTER)
+else ifeq ($(COVERAGE_COMPONENT),encoder)
+COVERAGE_FLAGS += --filter $(COVERAGE_ENCODER_FILTER)
 else ifeq ($(COVERAGE_COMPONENT),all)
 COVERAGE_FLAGS += --filter $(COVERAGE_SERIAL_FILTER)
 COVERAGE_FLAGS += --filter $(COVERAGE_PWM_FILTER)
 COVERAGE_FLAGS += --filter $(COVERAGE_MOTOR_FILTER)
+COVERAGE_FLAGS += --filter $(COVERAGE_ENCODER_FILTER)
 endif
 
 # Project configuration
@@ -385,6 +391,15 @@ TEST_PWM_PRODUCTION_SOURCES := src/littlebot_hal/hardware_driver/pwm_tm4c123_tiv
 TEST_MOTOR_PRODUCTION_SOURCES := src/littlebot_hal/hardware_driver/motor_tm4c123_tivaware.c
 TEST_MOTOR_PWM_MOCK_SOURCES := $(TEST_MOCK_DIR)/mock_pwm_dependency.c
 
+# Encoder production source (host profile variants; never change target flags).
+TEST_ENCODER_PRODUCTION_SOURCE := src/littlebot_hal/hardware_driver/encoder_tm4c123_tivaware.c
+TEST_ENCODER_VARIANTS := cq qc disabled
+TEST_ENCODER_PRODUCTION_OBJECTS := $(addprefix $(TEST_OBJ_DIR)/encoder/,$(addsuffix .o,$(TEST_ENCODER_VARIANTS)))
+TEST_ENCODER_FIXTURE_OBJECT := $(TEST_OBJ_DIR)/$(TEST_FIXTURE_DIR)/encoder_tm4c123_cases.o
+TEST_ENCODER_FLAGS_cq := -DENCODER_TM4C123_RIGHT_PROFILE=1 -DENCODER_TM4C123_LEFT_PROFILE=2
+TEST_ENCODER_FLAGS_qc := -DENCODER_TM4C123_RIGHT_PROFILE=2 -DENCODER_TM4C123_LEFT_PROFILE=1
+TEST_ENCODER_FLAGS_disabled := -DENCODER_TM4C123_RIGHT_PROFILE=0 -DENCODER_TM4C123_LEFT_PROFILE=0
+
 # SerialPort mock sources
 TEST_SERIAL_MOCK_SOURCES := $(wildcard $(TEST_MOCK_DIR)/mock_serial*.c)
 
@@ -496,6 +511,8 @@ TEST_MOTOR_PWM_VERIFICATION_OBJECTS := \
 
 # Complete object list
 TEST_ALL_OBJECTS := \
+    $(TEST_ENCODER_PRODUCTION_OBJECTS) \
+    $(TEST_ENCODER_FIXTURE_OBJECT) \
     $(TEST_MOTOR_PRODUCTION_OBJECTS) \
     $(TEST_MOTOR_PWM_MOCK_OBJECTS) \
     $(TEST_SERIAL_PRODUCTION_OBJECTS) \
@@ -528,6 +545,9 @@ TEST_MOTOR_EXECUTABLES := \
 TEST_MOTOR_PWM_EXECUTABLES := \
     $(filter $(TEST_BIN_DIR)/test_motor_pwm_%,$(TEST_EXECUTABLES))
 
+TEST_ENCODER_EXECUTABLES := \
+    $(filter $(TEST_BIN_DIR)/test_encoder_tm4c123_% $(TEST_BIN_DIR)/test_mock_qei,$(TEST_EXECUTABLES))
+
 # Default unit test selection
 TEST_SELECTED_EXECUTABLES ?= $(TEST_EXECUTABLES)
 
@@ -545,6 +565,10 @@ TEST_SELECTED_EXECUTABLES := $(TEST_PWM_EXECUTABLES)
 else ifeq ($(COVERAGE_COMPONENT),motor)
 
 TEST_SELECTED_EXECUTABLES := $(TEST_MOTOR_EXECUTABLES)
+
+else ifeq ($(COVERAGE_COMPONENT),encoder)
+
+TEST_SELECTED_EXECUTABLES := $(TEST_ENCODER_EXECUTABLES)
 
 else ifeq ($(COVERAGE_COMPONENT),all)
 
@@ -686,6 +710,29 @@ $(TEST_BIN_DIR)/test_motor_pwm_%: \
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
 
+# Separate host-only Encoder objects prevent accidental profile mixing.
+$(TEST_ENCODER_PRODUCTION_OBJECTS): $(TEST_OBJ_DIR)/encoder/%.o: $(TEST_ENCODER_PRODUCTION_SOURCE)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_CPPFLAGS) $(TEST_ENCODER_FLAGS_$*) $(HOST_CFLAGS) \
+	    $(HOST_DEPFLAGS) -c $< -o $@
+
+$(TEST_BIN_DIR)/test_mock_qei: \
+    $(TEST_OBJ_DIR)/$(TEST_DIR)/test_mock_qei.o $(TEST_TIVAWARE_MOCK_VERIFICATION_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
+$(TEST_BIN_DIR)/test_encoder_tm4c123_disabled: \
+    $(TEST_OBJ_DIR)/$(TEST_DIR)/test_encoder_tm4c123_disabled.o \
+    $(TEST_OBJ_DIR)/encoder/disabled.o $(TEST_TIVAWARE_MOCK_VERIFICATION_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
+$(TEST_BIN_DIR)/test_encoder_tm4c123_cq $(TEST_BIN_DIR)/test_encoder_tm4c123_qc: $(TEST_BIN_DIR)/test_encoder_tm4c123_%: \
+    $(TEST_OBJ_DIR)/$(TEST_DIR)/test_encoder_tm4c123_%.o \
+    $(TEST_OBJ_DIR)/encoder/%.o $(TEST_ENCODER_FIXTURE_OBJECT) $(TEST_TIVAWARE_MOCK_VERIFICATION_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
 # Preserve intermediate test objects
 .SECONDARY: $(TEST_ALL_OBJECTS)
 
@@ -807,6 +854,8 @@ tidy-file:
 .PHONY: test-pwm
 .PHONY: test-mock-tivaware
 .PHONY: test-motor
+.PHONY: test-encoder
+.PHONY: test-mock-qei
 .PHONY: test-motor-pwm
 .PHONY: test-mock-pwm-dependency
 
@@ -896,6 +945,15 @@ test-mock-pwm-dependency: private override TEST_SELECTED_EXECUTABLES := $(TEST_B
 test-mock-pwm-dependency: $(TEST_BIN_DIR)/test_mock_pwm_dependency
 	$(RUN_SELECTED_TESTS)
 
+# Execute Encoder units across synthetic profile variants and mock self-tests.
+test-encoder: private override TEST_SELECTED_EXECUTABLES := $(TEST_ENCODER_EXECUTABLES)
+test-encoder: $(TEST_ENCODER_EXECUTABLES)
+	$(RUN_SELECTED_TESTS)
+
+test-mock-qei: private override TEST_SELECTED_EXECUTABLES := $(TEST_BIN_DIR)/test_mock_qei
+test-mock-qei: $(TEST_BIN_DIR)/test_mock_qei
+	$(RUN_SELECTED_TESTS)
+
 # Remove unit testing build artifacts
 test-clean:
 	$(RM) -r $(TEST_BUILD_DIR)
@@ -911,6 +969,7 @@ test-rebuild:
 .PHONY: coverage-serial
 .PHONY: coverage-pwm
 .PHONY: coverage-motor
+.PHONY: coverage-encoder
 .PHONY: coverage-build
 .PHONY: coverage-run
 .PHONY: coverage-report
@@ -937,6 +996,10 @@ coverage-pwm:
 # Isolated Motor structural coverage (baseline target: 85% line/branch)
 coverage-motor:
 	$(MAKE) coverage COVERAGE_COMPONENT=motor
+
+# Encoder structural coverage (baseline target: 85% line/branch)
+coverage-encoder:
+	$(MAKE) coverage COVERAGE_COMPONENT=encoder
 
 # Build instrumented unit test executables
 coverage-build:
@@ -1129,6 +1192,8 @@ help:
 	@echo "  test                 Build and execute all host tests"
 	@echo "  test-build           Compile and link all unit tests"
 	@echo "  test-motor           Execute isolated Motor unit tests"
+	@echo "  test-encoder         Execute Encoder unit tests and mock verification"
+	@echo "  test-mock-qei        Verify QEI/GPIO dependency mock"
 	@echo "  test-motor-pwm       Execute Motor-PWM component integration tests"
 	@echo "  test-mock-pwm-dependency  Verify PWM dependency mock"
 	@echo "  test-run             Build and execute selected host tests"
@@ -1141,6 +1206,7 @@ help:
 	@echo "  coverage-serial      Verify SerialPort coverage"
 	@echo "  coverage-pwm         Verify PWM backend coverage"
 	@echo "  coverage-motor       Verify isolated Motor coverage (85% target)"
+	@echo "  coverage-encoder     Verify Encoder coverage (85% target)"
 	@echo "  coverage-build       Build instrumented unit tests"
 	@echo "  coverage-run         Execute instrumented unit tests"
 	@echo "  coverage-report      Generate HTML and XML reports"
@@ -1150,7 +1216,7 @@ help:
 	@echo "  coverage-view        Open selected coverage report"
 	@echo ""
 	@echo "Coverage options:"
-	@echo "  COVERAGE_COMPONENT=all|serial|pwm|motor"
+	@echo "  COVERAGE_COMPONENT=all|serial|pwm|motor|encoder"
 	@echo "  COVERAGE_LINE_MIN=<percentage>"
 	@echo "  COVERAGE_BRANCH_MIN=<percentage>"
 	@echo "  GCOV=<command>"
