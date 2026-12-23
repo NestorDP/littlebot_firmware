@@ -485,6 +485,35 @@ static void TestPd7AlreadyCommittedAndUnlocked(void) {
     TEST_ASSERT_EQUAL_HEX32(GPIO_LOCK_UNLOCKED,MockHwreg_Read(lock));
 }
 
+static void TestMetadataContract(void) {
+    EncoderTm4c123Info info = {
+        .side = ENCODER_SIDE_COUNT, .mode = ENCODER_MODE_QUADRATURE,
+        .hint = ENCODER_HINT_NONE
+    };
+    EXPECT(INVALID, EncoderTm4c123_GetInfo(NULL, &info));
+    EXPECT(INVALID, EncoderTm4c123_GetInfo(&c, NULL));
+    EXPECT(UNOWNED, EncoderTm4c123_GetInfo(&c, &info));
+    EXPECT(ENCODER_SIDE_COUNT, info.side);
+    InitBoth();
+    const size_t before = mock.count;
+    EXPECT(OK, EncoderTm4c123_GetInfo(&c, &info));
+    EXPECT(c_side, info.side);
+    EXPECT(ENCODER_MODE_CLOCK_DIRECTION, info.mode);
+    EXPECT(ENCODER_HINT_FORWARD, info.hint);
+    EXPECT(OK, EncoderTm4c123_GetInfo(&q, &info));
+    EXPECT(q_side, info.side);
+    EXPECT(ENCODER_MODE_QUADRATURE, info.mode);
+    EXPECT(ENCODER_HINT_NONE, info.hint);
+    TEST_ASSERT_EQUAL_UINT64(before, mock.count);
+    Origin(&q, q_side, 0U, 0U);
+    Qei(q_side)->ready = false;
+    EXPECT(IO, EncoderTm4c123_Sample(&q, DT, &sample));
+    EXPECT(FAULT, EncoderTm4c123_GetInfo(&q, &info));
+    EXPECT(q_side, info.side);
+    EXPECT(ENCODER_MODE_QUADRATURE, info.mode);
+    EXPECT(ENCODER_HINT_NONE, info.hint);
+}
+
 int EncoderCases_Run(EncoderSide clock_direction_side) {
     c_side=clock_direction_side;
     q_side=c_side==ENCODER_SIDE_RIGHT ? ENCODER_SIDE_LEFT:ENCODER_SIDE_RIGHT;
@@ -509,5 +538,6 @@ int EncoderCases_Run(EncoderSide clock_direction_side) {
     RUN_TEST(TestRuntimeReadinessAndEnableLoss);
     RUN_TEST(TestIsolationAndCleanupRetry);
     RUN_TEST(TestPd7AlreadyCommittedAndUnlocked);
+    RUN_TEST(TestMetadataContract);
     return UNITY_END();
 }

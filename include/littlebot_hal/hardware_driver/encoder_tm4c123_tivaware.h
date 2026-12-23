@@ -64,6 +64,13 @@ typedef struct {
     EncoderDirectionSource direction_source;
 } EncoderTm4c123Sample;
 
+/** @brief Read-only metadata of an operational, caller-owned Encoder. */
+typedef struct {
+    EncoderSide side;
+    EncoderMode mode;
+    EncoderDirectionHint hint;
+} EncoderTm4c123Info;
+
 /**
  * @brief Caller-allocated instance; initialize with {0} before first use.
  *
@@ -97,6 +104,15 @@ struct EncoderTm4c123 {
  *         FAULTED or IO (owned fault; recover using Deinit).
  */
 EncoderTm4c123Status EncoderTm4c123_Init(EncoderTm4c123 *self, const EncoderTm4c123Config *config);
+
+/**
+ * @brief Query operational metadata without hardware I/O or history changes.
+ * @pre External serialization; output does not overlap instance storage.
+ * @return OK, INVALID_ARGUMENT, NOT_INITIALIZED or FAULTED.
+ * @note Output is unchanged unless OK. This is not a hardware health check.
+ */
+EncoderTm4c123Status EncoderTm4c123_GetInfo(const EncoderTm4c123 *self,
+                                           EncoderTm4c123Info *info);
 
 /**
  * @brief Acquire one timestamped sample from the selected QEI.

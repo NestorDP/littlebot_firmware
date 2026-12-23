@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stdint.h>
 #include "unity.h"
+#include "mock_encoder_dependency.h"
 #include "littlebot_hal/hardware_driver/motor_tm4c123_tivaware.h"
 #include "mock_pwm_dependency.h"
 #include "driverlib/gpio.h"
@@ -22,6 +23,7 @@
 static PwmTm4c123 pwm;
 static MotorTm4c123 motors[MOTOR_SIDE_COUNT];
 static MotorTm4c123 rival;
+static EncoderTm4c123 encoders[MOTOR_SIDE_COUNT];
 
 static PwmTm4c123Channel Channel(MotorSide side) {
     return side == MOTOR_SIDE_LEFT ? PWM_TM4C123_CHANNEL_2 : PWM_TM4C123_CHANNEL_3;
@@ -36,12 +38,14 @@ static uint32_t Base(MotorSide side) {
 }
 
 static MotorTm4c123Config Config(MotorSide side) {
-    return (MotorTm4c123Config){.pwm = &pwm, .side = side};
+    return (MotorTm4c123Config){.pwm = &pwm, .side = side, .encoder = &encoders[side]};
 }
 
 static void Init(MotorSide side) {
     const MotorTm4c123Config config = Config(side);
     STATUS(M_OK, MotorTm4c123_Init(&motors[side], &config));
+    EncoderTm4c123Sample sample;
+    STATUS(M_OK, MotorTm4c123_Sample(&motors[side], 1000U, &sample));
 }
 
 static void CheckCommand(MotorSide side, float effort) {
@@ -99,6 +103,8 @@ static void Restore(MotorSide side) {
 
 void setUp(void) {
     MockTivaware_Reset();
+    MockEncoderDependency_Prepare(&encoders[MOTOR_SIDE_RIGHT], ENCODER_SIDE_RIGHT);
+    MockEncoderDependency_Prepare(&encoders[MOTOR_SIDE_LEFT], ENCODER_SIDE_LEFT);
     MockPwmDependency_Reset(&pwm);
     motors[MOTOR_SIDE_LEFT] = (MotorTm4c123){0};
     motors[MOTOR_SIDE_RIGHT] = (MotorTm4c123){0};

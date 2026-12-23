@@ -133,7 +133,7 @@ COVERAGE_ROOT_DIR := build/coverage
 COVERAGE_BUILD_DIR := $(COVERAGE_ROOT_DIR)/$(COVERAGE_COMPONENT)
 COVERAGE_REPORT_DIR := $(COVERAGE_BUILD_DIR)/reports
 
-ifneq ($(filter $(COVERAGE_COMPONENT),motor encoder),)
+ifneq ($(filter $(COVERAGE_COMPONENT),motor encoder motor-driver),)
 COVERAGE_LINE_MIN ?= 85
 COVERAGE_BRANCH_MIN ?= 85
 else
@@ -142,7 +142,7 @@ COVERAGE_BRANCH_MIN ?= 80
 endif
 
 # Supported coverage components
-COVERAGE_COMPONENTS := all serial pwm motor encoder
+COVERAGE_COMPONENTS := all serial pwm motor encoder motor-driver
 
 ifeq ($(filter $(COVERAGE_COMPONENT),$(COVERAGE_COMPONENTS)),)
     $(error Unsupported COVERAGE_COMPONENT: $(COVERAGE_COMPONENT))
@@ -174,6 +174,9 @@ COVERAGE_MOTOR_FILTER := \
 COVERAGE_ENCODER_FILTER := \
     '^src/littlebot_hal/hardware_driver/encoder_tm4c123_tivaware\.c$$'
 
+COVERAGE_MOTOR_DRIVER_FILTER := \
+    '^src/littlebot_hal/interface/motor_driver\.c$$'
+
 # Common coverage flags
 COVERAGE_FLAGS := --root .
 COVERAGE_FLAGS += --gcov-executable $(GCOV)
@@ -187,11 +190,14 @@ else ifeq ($(COVERAGE_COMPONENT),motor)
 COVERAGE_FLAGS += --filter $(COVERAGE_MOTOR_FILTER)
 else ifeq ($(COVERAGE_COMPONENT),encoder)
 COVERAGE_FLAGS += --filter $(COVERAGE_ENCODER_FILTER)
+else ifeq ($(COVERAGE_COMPONENT),motor-driver)
+COVERAGE_FLAGS += --filter $(COVERAGE_MOTOR_DRIVER_FILTER)
 else ifeq ($(COVERAGE_COMPONENT),all)
 COVERAGE_FLAGS += --filter $(COVERAGE_SERIAL_FILTER)
 COVERAGE_FLAGS += --filter $(COVERAGE_PWM_FILTER)
 COVERAGE_FLAGS += --filter $(COVERAGE_MOTOR_FILTER)
 COVERAGE_FLAGS += --filter $(COVERAGE_ENCODER_FILTER)
+COVERAGE_FLAGS += --filter $(COVERAGE_MOTOR_DRIVER_FILTER)
 endif
 
 # Project configuration
@@ -390,6 +396,10 @@ TEST_PWM_PRODUCTION_SOURCES := src/littlebot_hal/hardware_driver/pwm_tm4c123_tiv
 # Motor production source and unit-only PWM dependency
 TEST_MOTOR_PRODUCTION_SOURCES := src/littlebot_hal/hardware_driver/motor_tm4c123_tivaware.c
 TEST_MOTOR_PWM_MOCK_SOURCES := $(TEST_MOCK_DIR)/mock_pwm_dependency.c
+TEST_MOTOR_ENCODER_MOCK_OBJECT := $(TEST_OBJ_DIR)/$(TEST_MOCK_DIR)/mock_encoder_dependency.o
+TEST_MOTOR_DRIVER_OBJECT := $(TEST_OBJ_DIR)/src/littlebot_hal/interface/motor_driver.o
+TEST_MOTOR_ADAPTER_OBJECT := $(TEST_OBJ_DIR)/src/littlebot_hal/hardware_driver/motor_tm4c123_adapter.o
+TEST_MOTOR_ENCODER_FIXTURE_OBJECT := $(TEST_OBJ_DIR)/$(TEST_FIXTURE_DIR)/motor_encoder_cases.o
 
 # Encoder production source (host profile variants; never change target flags).
 TEST_ENCODER_PRODUCTION_SOURCE := src/littlebot_hal/hardware_driver/encoder_tm4c123_tivaware.c
@@ -497,13 +507,15 @@ TEST_PWM_VERIFICATION_OBJECTS := \
 
 # Motor unit verification: real Motor, mock PWM API and mock TivaWare.
 TEST_MOTOR_VERIFICATION_OBJECTS := \
+    $(TEST_MOTOR_ENCODER_MOCK_OBJECT) \
     $(TEST_MOTOR_PRODUCTION_OBJECTS) \
     $(TEST_MOTOR_PWM_MOCK_OBJECTS) \
     $(TEST_TIVAWARE_MOCK_OBJECTS) \
     $(TEST_UNITY_OBJECTS)
 
-# Motor-PWM component verification: real Motor AND real PWM; never link mock PWM.
+# Motor-PWM component verification: real Motor/PWM; Encoder dependency mocked.
 TEST_MOTOR_PWM_VERIFICATION_OBJECTS := \
+    $(TEST_MOTOR_ENCODER_MOCK_OBJECT) \
     $(TEST_MOTOR_PRODUCTION_OBJECTS) \
     $(TEST_PWM_PRODUCTION_OBJECTS) \
     $(TEST_TIVAWARE_MOCK_OBJECTS) \
@@ -511,6 +523,10 @@ TEST_MOTOR_PWM_VERIFICATION_OBJECTS := \
 
 # Complete object list
 TEST_ALL_OBJECTS := \
+    $(TEST_MOTOR_ENCODER_MOCK_OBJECT) \
+    $(TEST_MOTOR_DRIVER_OBJECT) \
+    $(TEST_MOTOR_ADAPTER_OBJECT) \
+    $(TEST_MOTOR_ENCODER_FIXTURE_OBJECT) \
     $(TEST_ENCODER_PRODUCTION_OBJECTS) \
     $(TEST_ENCODER_FIXTURE_OBJECT) \
     $(TEST_MOTOR_PRODUCTION_OBJECTS) \
@@ -548,6 +564,10 @@ TEST_MOTOR_PWM_EXECUTABLES := \
 TEST_ENCODER_EXECUTABLES := \
     $(filter $(TEST_BIN_DIR)/test_encoder_tm4c123_% $(TEST_BIN_DIR)/test_mock_qei,$(TEST_EXECUTABLES))
 
+TEST_MOTOR_ENCODER_EXECUTABLES := \
+    $(filter $(TEST_BIN_DIR)/test_motor_encoder_%,$(TEST_EXECUTABLES))
+TEST_MOTOR_DRIVER_EXECUTABLE := $(TEST_BIN_DIR)/test_motor_driver_interface
+
 # Default unit test selection
 TEST_SELECTED_EXECUTABLES ?= $(TEST_EXECUTABLES)
 
@@ -564,11 +584,15 @@ TEST_SELECTED_EXECUTABLES := $(TEST_PWM_EXECUTABLES)
 
 else ifeq ($(COVERAGE_COMPONENT),motor)
 
-TEST_SELECTED_EXECUTABLES := $(TEST_MOTOR_EXECUTABLES)
+TEST_SELECTED_EXECUTABLES := $(TEST_MOTOR_EXECUTABLES) $(TEST_MOTOR_ENCODER_EXECUTABLES)
 
 else ifeq ($(COVERAGE_COMPONENT),encoder)
 
 TEST_SELECTED_EXECUTABLES := $(TEST_ENCODER_EXECUTABLES)
+
+else ifeq ($(COVERAGE_COMPONENT),motor-driver)
+
+TEST_SELECTED_EXECUTABLES := $(TEST_MOTOR_DRIVER_EXECUTABLE)
 
 else ifeq ($(COVERAGE_COMPONENT),all)
 
@@ -733,6 +757,22 @@ $(TEST_BIN_DIR)/test_encoder_tm4c123_cq $(TEST_BIN_DIR)/test_encoder_tm4c123_qc:
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
 
+# Pure portable interface test; no concrete backend or TivaWare mock.
+$(TEST_MOTOR_DRIVER_EXECUTABLE): $(TEST_OBJ_DIR)/$(TEST_DIR)/test_motor_driver_interface.o \
+    $(TEST_MOTOR_DRIVER_OBJECT) $(TEST_UNITY_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
+# Real Motor, Encoder and PWM with hardware substitutes and portable adapter.
+$(TEST_BIN_DIR)/test_motor_encoder_cq $(TEST_BIN_DIR)/test_motor_encoder_qc: $(TEST_BIN_DIR)/test_motor_encoder_%: \
+    $(TEST_OBJ_DIR)/$(TEST_DIR)/test_motor_encoder_%.o \
+    $(TEST_OBJ_DIR)/encoder/%.o $(TEST_MOTOR_ENCODER_FIXTURE_OBJECT) \
+    $(TEST_MOTOR_DRIVER_OBJECT) $(TEST_MOTOR_ADAPTER_OBJECT) \
+    $(TEST_MOTOR_PRODUCTION_OBJECTS) $(TEST_PWM_PRODUCTION_OBJECTS) \
+    $(TEST_TIVAWARE_MOCK_VERIFICATION_OBJECTS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_LDFLAGS) $^ $(HOST_LDLIBS) -o $@
+
 # Preserve intermediate test objects
 .SECONDARY: $(TEST_ALL_OBJECTS)
 
@@ -855,6 +895,8 @@ tidy-file:
 .PHONY: test-mock-tivaware
 .PHONY: test-motor
 .PHONY: test-encoder
+.PHONY: test-motor-driver
+.PHONY: test-motor-encoder
 .PHONY: test-mock-qei
 .PHONY: test-motor-pwm
 .PHONY: test-mock-pwm-dependency
@@ -954,6 +996,15 @@ test-mock-qei: private override TEST_SELECTED_EXECUTABLES := $(TEST_BIN_DIR)/tes
 test-mock-qei: $(TEST_BIN_DIR)/test_mock_qei
 	$(RUN_SELECTED_TESTS)
 
+# Portable interface and real component integration.
+test-motor-driver: private override TEST_SELECTED_EXECUTABLES := $(TEST_MOTOR_DRIVER_EXECUTABLE)
+test-motor-driver: $(TEST_MOTOR_DRIVER_EXECUTABLE)
+	$(RUN_SELECTED_TESTS)
+
+test-motor-encoder: private override TEST_SELECTED_EXECUTABLES := $(TEST_MOTOR_ENCODER_EXECUTABLES)
+test-motor-encoder: $(TEST_MOTOR_ENCODER_EXECUTABLES)
+	$(RUN_SELECTED_TESTS)
+
 # Remove unit testing build artifacts
 test-clean:
 	$(RM) -r $(TEST_BUILD_DIR)
@@ -970,6 +1021,7 @@ test-rebuild:
 .PHONY: coverage-pwm
 .PHONY: coverage-motor
 .PHONY: coverage-encoder
+.PHONY: coverage-motor-driver
 .PHONY: coverage-build
 .PHONY: coverage-run
 .PHONY: coverage-report
@@ -993,13 +1045,16 @@ coverage-serial:
 coverage-pwm:
 	$(MAKE) coverage COVERAGE_COMPONENT=pwm
 
-# Isolated Motor structural coverage (baseline target: 85% line/branch)
+# Motor structural coverage (unit and component) (baseline target: 85% line/branch)
 coverage-motor:
 	$(MAKE) coverage COVERAGE_COMPONENT=motor
 
 # Encoder structural coverage (baseline target: 85% line/branch)
 coverage-encoder:
 	$(MAKE) coverage COVERAGE_COMPONENT=encoder
+
+coverage-motor-driver:
+	$(MAKE) coverage COVERAGE_COMPONENT=motor-driver
 
 # Build instrumented unit test executables
 coverage-build:
@@ -1193,6 +1248,8 @@ help:
 	@echo "  test-build           Compile and link all unit tests"
 	@echo "  test-motor           Execute isolated Motor unit tests"
 	@echo "  test-encoder         Execute Encoder unit tests and mock verification"
+	@echo "  test-motor-driver    Execute portable MotorDriver unit tests"
+	@echo "  test-motor-encoder   Execute real Motor-Encoder-PWM integration"
 	@echo "  test-mock-qei        Verify QEI/GPIO dependency mock"
 	@echo "  test-motor-pwm       Execute Motor-PWM component integration tests"
 	@echo "  test-mock-pwm-dependency  Verify PWM dependency mock"
@@ -1205,8 +1262,9 @@ help:
 	@echo "  coverage             Verify all supported components"
 	@echo "  coverage-serial      Verify SerialPort coverage"
 	@echo "  coverage-pwm         Verify PWM backend coverage"
-	@echo "  coverage-motor       Verify isolated Motor coverage (85% target)"
+	@echo "  coverage-motor       Verify Motor coverage (unit and component) (85% target)"
 	@echo "  coverage-encoder     Verify Encoder coverage (85% target)"
+	@echo "  coverage-motor-driver Verify portable MotorDriver coverage (85% target)"
 	@echo "  coverage-build       Build instrumented unit tests"
 	@echo "  coverage-run         Execute instrumented unit tests"
 	@echo "  coverage-report      Generate HTML and XML reports"
@@ -1216,7 +1274,7 @@ help:
 	@echo "  coverage-view        Open selected coverage report"
 	@echo ""
 	@echo "Coverage options:"
-	@echo "  COVERAGE_COMPONENT=all|serial|pwm|motor|encoder"
+	@echo "  COVERAGE_COMPONENT=all|serial|pwm|motor|encoder|motor-driver"
 	@echo "  COVERAGE_LINE_MIN=<percentage>"
 	@echo "  COVERAGE_BRANCH_MIN=<percentage>"
 	@echo "  GCOV=<command>"

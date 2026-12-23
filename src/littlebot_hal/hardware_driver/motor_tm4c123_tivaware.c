@@ -175,6 +175,8 @@ static bool IsReversal(float current_effort, float requested_effort) {
  * --------------------------------------------------------- */
 static void ResetInstance(MotorTm4c123 *self) {
     self->pwm = NULL;
+    self->encoder = NULL;
+    self->feedback_ready = false;
     self->channel = PWM_TM4C123_CHANNEL_COUNT;
     self->side = MOTOR_SIDE_COUNT;
     self->effort = 0.0F;
@@ -217,6 +219,7 @@ static MotorTm4c123Status Quiesce(MotorTm4c123 *self) {
 /* Preserve the primary error; recovery must not silently permit a restart. */
 static void LatchFault(MotorTm4c123 *self) {
     self->faulted = true;
+    self->feedback_ready = false;
     /* One bounded cleanup attempt; any outcome requires external inhibit. */
     (void)Quiesce(self);
 }
@@ -305,12 +308,57 @@ static MotorTm4c123Status ApplyEffort(MotorTm4c123 *self, float effort) {
     return status;
 }
 
+/* Encoder dependency validation uses its public metadata API. */
+static bool EncoderMatches(MotorSide side, const EncoderTm4c123Info *info) {
+    return (side == MOTOR_SIDE_RIGHT && info->side == ENCODER_SIDE_RIGHT) ||
+           (side == MOTOR_SIDE_LEFT && info->side == ENCODER_SIDE_LEFT);
+}
+
+static MotorTm4c123Status ReadEncoderInfo(MotorTm4c123 *self, EncoderTm4c123Info *info) {
+    if (EncoderTm4c123_GetInfo(self->encoder, info) != ENCODER_TM4C123_OK ||
+        !EncoderMatches(self->side, info)) {
+        LatchFault(self);
+        return MOTOR_TM4C123_ERROR_ENCODER;
+    }
+    return MOTOR_TM4C123_OK;
+}
+
+static MotorTm4c123Status CheckFeedback(MotorTm4c123 *self, float effort) {
+    EncoderTm4c123Info info;
+    const MotorTm4c123Status status = ReadEncoderInfo(self, &info);
+    if (status != MOTOR_TM4C123_OK) {
+        return status;
+    }
+    if (!self->feedback_ready) {
+        return MOTOR_TM4C123_ERROR_NOT_READY;
+    }
+    if (info.mode == ENCODER_MODE_CLOCK_DIRECTION) {
+        const EncoderDirectionHint requested = (effort > 0.0F) ?
+            ENCODER_HINT_FORWARD : ENCODER_HINT_REVERSE;
+        if (info.hint != requested) {
+            return MOTOR_TM4C123_ERROR_DIRECTION_HINT_REQUIRED;
+        }
+    }
+    return MOTOR_TM4C123_OK;
+}
+
+static MotorTm4c123Status MapAcquisitionFailure(MotorTm4c123 *self,
+                                               EncoderTm4c123Status status) {
+    if (status == ENCODER_TM4C123_ERROR_NOT_READY) {
+        return MOTOR_TM4C123_ERROR_NOT_READY;
+    }
+    /* Any other failure is unexpected after valid Motor arguments and metadata. */
+    LatchFault(self);
+    return status == ENCODER_TM4C123_ERROR_DATA_LOSS ?
+        MOTOR_TM4C123_ERROR_DATA_LOSS : MOTOR_TM4C123_ERROR_ENCODER;
+}
+
 /* Public interface
  * --------------------------------------------------------- */
 MotorTm4c123Status MotorTm4c123_Init(MotorTm4c123 *self, const MotorTm4c123Config *config) {
     MotorTm4c123Status status = MOTOR_TM4C123_OK;
 
-    if ((self == NULL) || (config == NULL) || (config->pwm == NULL) ||
+    if ((self == NULL) || (config == NULL) || (config->pwm == NULL) || (config->encoder == NULL) ||
         (!IsValidSide(config->side))) {
         status = MOTOR_TM4C123_ERROR_INVALID_ARGUMENT;
 
@@ -324,6 +372,13 @@ MotorTm4c123Status MotorTm4c123_Init(MotorTm4c123 *self, const MotorTm4c123Confi
         status = MOTOR_TM4C123_ERROR_BUSY;
 
     } else {
+        EncoderTm4c123Info info;
+        if (EncoderTm4c123_GetInfo(config->encoder, &info) != ENCODER_TM4C123_OK) {
+            return MOTOR_TM4C123_ERROR_ENCODER;
+        }
+        if (!EncoderMatches(config->side, &info)) {
+            return MOTOR_TM4C123_ERROR_INVALID_ARGUMENT;
+        }
         const MotorHardware *hardware = &motor_hardware[config->side];
         float previous_duty = 0.0F;
 
@@ -334,6 +389,8 @@ MotorTm4c123Status MotorTm4c123_Init(MotorTm4c123 *self, const MotorTm4c123Confi
         } else {
             /* Reserve the side before the first hardware mutation. */
             self->pwm = config->pwm;
+            self->encoder = config->encoder;
+            self->feedback_ready = false;
             self->channel = hardware->pwm_channel;
             self->side = config->side;
             self->effort = 0.0F;
@@ -374,7 +431,10 @@ MotorTm4c123Status MotorTm4c123_SetEffort(MotorTm4c123 *self, float effort) {
         status = ApplyStop(self);
 
     } else {
-        status = ApplyEffort(self, effort);
+        status = CheckFeedback(self, effort);
+        if (status == MOTOR_TM4C123_OK) {
+            status = ApplyEffort(self, effort);
+        }
     }
 
     return status;
@@ -440,4 +500,64 @@ MotorTm4c123Status MotorTm4c123_Deinit(MotorTm4c123 *self) {
     }
 
     return status;
+}
+
+MotorTm4c123Status MotorTm4c123_Sample(MotorTm4c123 *self, uint64_t now_us,
+                                     EncoderTm4c123Sample *sample) {
+    if ((self == NULL) || (sample == NULL)) {
+        return MOTOR_TM4C123_ERROR_INVALID_ARGUMENT;
+    }
+    if (self->faulted && IsOwned(self)) {
+        return MOTOR_TM4C123_ERROR_FAULTED;
+    }
+    if (!IsInitialized(self)) {
+        return MOTOR_TM4C123_ERROR_NOT_INITIALIZED;
+    }
+    EncoderTm4c123Info info;
+    const MotorTm4c123Status valid = ReadEncoderInfo(self, &info);
+    if (valid != MOTOR_TM4C123_OK) {
+        return valid;
+    }
+    EncoderTm4c123Sample next;
+    const EncoderTm4c123Status status = EncoderTm4c123_Sample(self->encoder, now_us, &next);
+    if (status != ENCODER_TM4C123_OK) {
+        return MapAcquisitionFailure(self, status);
+    }
+    self->feedback_ready = true;
+    *sample = next;
+    return MOTOR_TM4C123_OK;
+}
+
+MotorTm4c123Status MotorTm4c123_SetDirectionHint(MotorTm4c123 *self,
+                                               EncoderDirectionHint hint) {
+    if ((self == NULL) || (hint != ENCODER_HINT_FORWARD && hint != ENCODER_HINT_REVERSE)) {
+        return MOTOR_TM4C123_ERROR_INVALID_ARGUMENT;
+    }
+    if (self->faulted && IsOwned(self)) {
+        return MOTOR_TM4C123_ERROR_FAULTED;
+    }
+    if (!IsInitialized(self)) {
+        return MOTOR_TM4C123_ERROR_NOT_INITIALIZED;
+    }
+    EncoderTm4c123Info info;
+    const MotorTm4c123Status valid = ReadEncoderInfo(self, &info);
+    if (valid != MOTOR_TM4C123_OK) {
+        return valid;
+    }
+    if (info.mode == ENCODER_MODE_QUADRATURE) {
+        return MOTOR_TM4C123_ERROR_UNSUPPORTED;
+    }
+    if (hint == info.hint) {
+        return MOTOR_TM4C123_OK;
+    }
+    if (GetDirection(self->effort) != MOTOR_DIRECTION_NONE) {
+        return MOTOR_TM4C123_ERROR_REVERSAL_REQUIRED;
+    }
+    const EncoderTm4c123Status status = EncoderTm4c123_SetDirectionHint(self->encoder, hint);
+    if (status != ENCODER_TM4C123_OK) {
+        LatchFault(self);
+        return MOTOR_TM4C123_ERROR_ENCODER;
+    }
+    self->feedback_ready = false;
+    return MOTOR_TM4C123_OK;
 }
