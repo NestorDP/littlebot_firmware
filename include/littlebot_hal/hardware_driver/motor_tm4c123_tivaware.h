@@ -24,6 +24,7 @@
 #include <stdbool.h>
 
 #include "littlebot_hal/hardware_driver/pwm_tm4c123_tivaware.h"
+#include "littlebot_hal/hardware_driver/encoder_tm4c123_tivaware.h"
 
 /**
  * @file motor_tm4c123_tivaware.h
@@ -31,7 +32,8 @@
  *
  * @details
  * Controls one L298N bridge through a borrowed PWM channel
- * and two direction GPIO outputs.
+ * and two direction GPIO outputs, and acquires feedback from a
+ * borrowed initialized Encoder of the same physical side.
  *
  * The driver follows Pattern A of the Littlebot C abstraction
  * standard.
@@ -54,7 +56,12 @@ typedef enum {
     MOTOR_TM4C123_ERROR_IO,
     MOTOR_TM4C123_ERROR_PWM,
     MOTOR_TM4C123_ERROR_REVERSAL_REQUIRED,
-    MOTOR_TM4C123_ERROR_FAULTED
+    MOTOR_TM4C123_ERROR_FAULTED,
+    MOTOR_TM4C123_ERROR_ENCODER,
+    MOTOR_TM4C123_ERROR_NOT_READY,
+    MOTOR_TM4C123_ERROR_DATA_LOSS,
+    MOTOR_TM4C123_ERROR_UNSUPPORTED,
+    MOTOR_TM4C123_ERROR_DIRECTION_HINT_REQUIRED
 
 } MotorTm4c123Status;
 
@@ -77,6 +84,9 @@ typedef struct {
 
     /** Physical motor controlled by this instance. */
     MotorSide side;
+
+    /** Mandatory borrowed, initialized Encoder for the same side. */
+    EncoderTm4c123 *encoder;
 
 } MotorTm4c123Config;
 
@@ -114,6 +124,12 @@ typedef struct {
     /** Direction GPIO configuration completed during initialization. */
     bool direction_configured;
 
+    /** Borrowed; the composition root retains its lifecycle. */
+    EncoderTm4c123 *encoder;
+
+    /** At least one successful feedback sample in this authorization epoch. */
+    bool feedback_ready;
+
 } MotorTm4c123;
 
 /**
@@ -124,6 +140,9 @@ typedef struct {
  *
  * @pre The shared PWM driver has been initialized and the allocated
  * channel is inactive. The system prevents physical actuation during startup.
+ * @pre Encoder initialized and operational for the configured side.
+ * Its address and lifecycle remain stable until Motor Deinit succeeds.
+ * While borrowed, acquire samples and change hints only through Motor.
  * @pre Instance storage has been zero-initialized.
  * @pre Configuration storage does not overlap the instance.
  * @pre The caller has exclusive access to the hardware.
@@ -160,6 +179,9 @@ MotorTm4c123Status MotorTm4c123_Init(MotorTm4c123 *self, const MotorTm4c123Confi
  *
  * @pre The driver has been successfully initialized.
  * @pre The caller has serialized shared PWM access.
+ * @pre Nonzero effort requires a successful feedback sample after Motor Init
+ * or the last changed direction hint. The root independently enforces age,
+ * deadlines, physical inhibit and reversal/standstill policy.
  * @pre Any required reversal protection conditions have
  * been established by the system.
  *
@@ -201,6 +223,7 @@ MotorTm4c123Status MotorTm4c123_GetEffort(const MotorTm4c123 *self, float *effor
  * @note This operation is idempotent in the normal initialized lifecycle.
  * @retval MOTOR_TM4C123_ERROR_FAULTED Use controlled Deinit for recovery.
  *
+ * @note Stop does not change the Encoder hint or reset its position/history.
  * @warning Successful return does not imply that the
  * physical motor has stopped rotating.
  */
@@ -212,7 +235,7 @@ MotorTm4c123Status MotorTm4c123_Stop(MotorTm4c123 *self);
  * @param[in,out] self Motor driver instance.
  *
  * @pre All users of the instance have been quiesced.
- * @pre The shared PWM driver remains initialized.
+ * @pre The borrowed PWM and Encoder lifecycles remain under root control.
  * @pre For fault recovery, the system has independently inhibited actuation.
  * @note Deinit is permitted after an owned partial Init failure.
  * @note For faulted initialization before GPIO configuration, Deinit disables
@@ -221,12 +244,33 @@ MotorTm4c123Status MotorTm4c123_Stop(MotorTm4c123 *self);
  * @post On success, the motor is disabled and ownership
  * of its resources is released.
  *
- * @note The shared PWM generator is not stopped.
+ * @note The shared PWM generator is not stopped. The borrowed Encoder
+ * is not deinitialized, including on partial initialization recovery.
  * @note The other Motor instance remains unaffected.
  *
  * @warning On shutdown failure, ownership is retained.
  * The system shall inhibit motor actuation until recovery.
  */
 MotorTm4c123Status MotorTm4c123_Deinit(MotorTm4c123 *self);
+
+/**
+ * @brief Acquire coherent feedback; no sample is published on error.
+ * @pre Timestamp acquired immediately before this serialized call.
+ * @note NOT_READY is non-faulting (origin/early). DATA_LOSS and other
+ * dependency failures latch Motor fault and attempt bounded quiescence.
+ * The root shall independently inhibit and recover after a fatal error.
+ */
+MotorTm4c123Status MotorTm4c123_Sample(MotorTm4c123 *self, uint64_t now_us,
+                                     EncoderTm4c123Sample *sample);
+
+/**
+ * @brief Change inferred direction in C mode; Q mode returns UNSUPPORTED.
+ * @pre Changed hint requires coast command AND root-confirmed safe quiet
+ * phase inputs with old interval sampled. Coast alone is not standstill.
+ * @note Changed hint invalidates prior feedback authorization until a new
+ * successful sample. No implicit hint changes occur in SetEffort or Stop.
+ */
+MotorTm4c123Status MotorTm4c123_SetDirectionHint(MotorTm4c123 *self,
+                                               EncoderDirectionHint hint);
 
 #endif /* LITTLEBOT_HAL_HARDWARE_DRIVER_MOTOR_TM4C123_TIVAWARE_H */

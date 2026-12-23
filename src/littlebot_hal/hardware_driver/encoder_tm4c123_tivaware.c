@@ -374,6 +374,23 @@ static EncoderTm4c123Status CheckOperational(const EncoderTm4c123 *self) {
     return self->initialized ? ENCODER_TM4C123_OK : ENCODER_TM4C123_ERROR_NOT_INITIALIZED;
 }
 
+EncoderTm4c123Status EncoderTm4c123_GetInfo(const EncoderTm4c123 *self,
+                                           EncoderTm4c123Info *info) {
+    if ((self == NULL) || (info == NULL)) {
+        return ENCODER_TM4C123_ERROR_INVALID_ARGUMENT;
+    }
+    const EncoderTm4c123Status status = CheckOperational(self);
+    if (status == ENCODER_TM4C123_OK) {
+        const EncoderTm4c123Info next = {
+            .side = self->config.side,
+            .mode = self->config.mode,
+            .hint = self->hint,
+        };
+        *info = next;
+    }
+    return status;
+}
+
 EncoderTm4c123Status
 EncoderTm4c123_Sample(EncoderTm4c123 *self, uint64_t now_us, EncoderTm4c123Sample *sample) {
     if ((self == NULL) || (sample == NULL)) {
