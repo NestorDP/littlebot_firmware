@@ -38,3 +38,30 @@ Hardware Drivers
    hal/driver/pwm/index
    hal/driver/motor/index
    hal/driver/encoder/index
+
+Functionalities
+---------------
+
+Speed Controller
+~~~~~~~~~~~~~~~~
+
+.. toctree::
+   :maxdepth: 1
+
+   functionalities/speed_controller/speed_controller_design
+   functionalities/speed_controller/speed_controller_contract
+   functionalities/speed_controller/speed_controller_mathematical_model
+   functionalities/speed_controller/speed_controller_requirements
+
+RTOS
+----
+
+Wheel Task
+~~~~~~~~~~
+
+.. toctree::
+   :maxdepth: 1
+
+   rtos/wheel_task/wheel_task_design
+   rtos/wheel_task/wheel_task_contract
+   rtos/wheel_task/wheel_task_requirements

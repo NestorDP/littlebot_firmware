@@ -13,3 +13,5 @@ for the Littlebot firmware modules.
    motor_interface/index
    motor/index
    encoder/index
+   speed_controller/index
+   wheel_task/index
