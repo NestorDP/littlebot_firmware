@@ -1,10 +1,10 @@
+.. _pwm_verification:
+
 PWM Verification
 ================
 
-This section documents the verification activities for the PWM module.
-
 .. toctree::
-   :maxdepth: 1
+   :maxdepth: 2
 
    verification_plan
    traceability_matrix
