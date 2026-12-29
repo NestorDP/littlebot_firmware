@@ -20,8 +20,14 @@
 
 .DEFAULT_GOAL := all
 
+# External dependencies
+# ---------------------
+THIRD_PARTY_DIR ?= third_party
+FREERTOS_DIR ?= $(THIRD_PARTY_DIR)/FreeRTOS
+NANOPB_DIR   ?= $(THIRD_PARTY_DIR)/nanopb
+
 # Include the nanopb provided Makefile rules
-include nanopb/extra/nanopb.mk
+include $(NANOPB_DIR)/extra/nanopb.mk
 
 # Toolchain
 # ---------------------
@@ -219,9 +225,9 @@ MAP_FILE  := $(BUILD_DIR)/$(TARGET).map
 
 # External library directories
 # -----------------------------
-FREERTOS_DIR 				:= FreeRTOS/Source
-FREERTOS_PORT_DIR 	:= $(FREERTOS_DIR)/portable/GCC/ARM_CM4F
-FREERTOS_MEM_DIR  	:= $(FREERTOS_DIR)/portable/MemMang
+FREERTOS_SOURCE_DIR	:= $(FREERTOS_DIR)/Source
+FREERTOS_PORT_DIR 	:= $(FREERTOS_SOURCE_DIR)/portable/GCC/ARM_CM4F
+FREERTOS_MEM_DIR  	:= $(FREERTOS_SOURCE_DIR)/portable/MemMang
 FREERTOS_HEAP 			?= heap_2
 
 DRIVERLIB_UTILS_DIR := $(TIVAWARE_DIR)/utils
@@ -245,7 +251,7 @@ CPPFLAGS += -I$(INC_DIR)
 CPPFLAGS += -I$(SRC_DIR)
 CPPFLAGS += -I.
 
-CPPFLAGS += -isystem $(FREERTOS_DIR)/include
+CPPFLAGS += -isystem $(FREERTOS_SOURCE_DIR)/include
 CPPFLAGS += -isystem $(FREERTOS_PORT_DIR)
 CPPFLAGS += -isystem $(TIVAWARE_DIR)
 CPPFLAGS += -isystem $(NANOPB_DIR)
@@ -351,13 +357,13 @@ PROJECT_HEADERS := $(shell find $(SRC_DIR) $(INC_DIR) -type f -name '*.h' ! -nam
 
 # FreeRTOS source files
 # -----------------------------
-FREERTOS_SOURCES := $(FREERTOS_DIR)/queue.c
-FREERTOS_SOURCES += $(FREERTOS_DIR)/list.c
-FREERTOS_SOURCES += $(FREERTOS_DIR)/tasks.c
-FREERTOS_SOURCES += $(FREERTOS_DIR)/timers.c
-FREERTOS_SOURCES += $(FREERTOS_DIR)/croutine.c
-FREERTOS_SOURCES += $(FREERTOS_DIR)/event_groups.c
-FREERTOS_SOURCES += $(FREERTOS_DIR)/stream_buffer.c
+FREERTOS_SOURCES := $(FREERTOS_SOURCE_DIR)/queue.c
+FREERTOS_SOURCES += $(FREERTOS_SOURCE_DIR)/list.c
+FREERTOS_SOURCES += $(FREERTOS_SOURCE_DIR)/tasks.c
+FREERTOS_SOURCES += $(FREERTOS_SOURCE_DIR)/timers.c
+FREERTOS_SOURCES += $(FREERTOS_SOURCE_DIR)/croutine.c
+FREERTOS_SOURCES += $(FREERTOS_SOURCE_DIR)/event_groups.c
+FREERTOS_SOURCES += $(FREERTOS_SOURCE_DIR)/stream_buffer.c
 FREERTOS_SOURCES += $(FREERTOS_PORT_DIR)/port.c
 FREERTOS_SOURCES += $(FREERTOS_MEM_DIR)/$(FREERTOS_HEAP).c
 

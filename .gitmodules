@@ -1,9 +1,9 @@
 [submodule "FreeRTOS/Source"]
-	path = FreeRTOS/Source
+	path = third_party/FreeRTOS/Source
 	url = https://github.com/FreeRTOS/FreeRTOS-Kernel.git
 
 [submodule "nanopb"]
-	path = nanopb
+	path = third_party/nanopb
 	url = https://github.com/nanopb/nanopb.git
 	
 [submodule "tests/third_party/unity"]
