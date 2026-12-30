@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 
+# =============================================================================
 # Littlebot Firmware
 # TivaWare SDK installation script
 #
 # Installs a locally supplied Texas Instruments TivaWare SDK archive.
 # This script does not download or redistribute proprietary TI software.
+# =============================================================================
 
 set -Eeuo pipefail
 

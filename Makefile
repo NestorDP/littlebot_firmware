@@ -34,19 +34,22 @@ TIVAWARE_DIR ?= $(SDK_DIR)/tivaware
 # Include the nanopb provided Makefile rules
 include $(NANOPB_DIR)/extra/nanopb.mk
 include make/dependencies.mk
+include make/toolchain.mk
 
 # Toolchain
 # ---------------------
-TOOLCHAIN ?= arm-none-eabi-
-CC        := $(TOOLCHAIN)gcc
-CXX       := $(TOOLCHAIN)g++
-AS        := $(TOOLCHAIN)as
-LD        := $(TOOLCHAIN)ld
-OBJCOPY   := $(TOOLCHAIN)objcopy
-AR        := $(TOOLCHAIN)ar
-SIZE      := $(TOOLCHAIN)size
+# TOOLCHAIN ?= arm-none-eabi-
+# CC        := $(TOOLCHAIN)gcc
+# CXX       := $(TOOLCHAIN)g++
+# AS        := $(TOOLCHAIN)as
+# LD        := $(TOOLCHAIN)ld
+# OBJCOPY   := $(TOOLCHAIN)objcopy
+# AR        := $(TOOLCHAIN)ar
+# SIZE      := $(TOOLCHAIN)size
 
-ARM_SYSROOT := $(shell $(CC) -print-sysroot)
+# Defer compiler-dependent queries until required.
+# Dependency management targets must work without an installed toolchain.
+ARM_SYSROOT = $(shell $(CC) -print-sysroot)
 
 # Development tools
 CLANG_FORMAT ?= clang-format
@@ -870,7 +873,9 @@ compile-db:
 
 # Static analysis
 # -----------------------------
-CLANG_TIDY_FLAGS := -p .
+# Defer flag expansion to avoid invoking the ARM compiler
+# during Makefile parsing and dependency installation.
+CLANG_TIDY_FLAGS = -p .
 CLANG_TIDY_FLAGS += --extra-arg=--target=arm-none-eabi
 CLANG_TIDY_FLAGS += --extra-arg=--sysroot=$(ARM_SYSROOT)
 CLANG_TIDY_FLAGS += --extra-arg=-isystem
