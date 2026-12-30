@@ -33,6 +33,7 @@ TIVAWARE_DIR ?= $(SDK_DIR)/tivaware
 
 # Include the nanopb provided Makefile rules
 include $(NANOPB_DIR)/extra/nanopb.mk
+include make/dependencies.mk
 
 # Toolchain
 # ---------------------
