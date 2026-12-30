@@ -18,7 +18,7 @@ Requirements: :ref:`build_tools_requirements`.
 Script design: :ref:`tools_scripts_design`.
 
 The reference baseline is the ``build_tools`` branch at commit
-``9a0055aa3b1fd141532a93db7ed774ae6a816a35``.
+``b8ae7b572e8be537347e5fb42243cd3ee52ff633``.
 The following sections distinguish existing targets from proposed work.
 Source inspection does not establish verified conformity.
 
@@ -37,8 +37,8 @@ Architecture
          +-- Host verification - native GCC / Unity / mocks / gcovr
          +-- Code quality ------ clang-format / Bear / clang-tidy
          +-- Documentation ----- Doxygen XML / Sphinx HTML
-         +-- Environment ------- tools/scripts/ (proposed)
-         |          +----------- tools/versions.env (proposed)
+         +-- Environment ------- tools/scripts/ (TivaWare existing; ARM proposed)
+         |          +----------- tools/config/versions.env
          |          +----------- .tools/ (managed installations)
          +-- Hardware tools ---- lm4flash / OpenOCD (proposed)
 
@@ -85,8 +85,8 @@ Configuration
      - 0
      - Adds -Werror when set to 1.
    * - ``TOOLCHAIN``
-     - arm-none-eabi-
-     - Cross-toolchain prefix.
+     - ``arm-none-eabi-``
+     - Existing PATH-based cross-toolchain prefix; proposed managed prefix ``.tools/toolchains/arm-none-eabi/bin/arm-none-eabi-``. Explicit overrides remain supported.
    * - ``FREERTOS_DIR``, ``NANOPB_DIR``
      - third_party/FreeRTOS, third_party/nanopb
      - External source locations.
@@ -94,8 +94,8 @@ Configuration
      - heap_2
      - Selects memory-management implementation.
    * - ``TIVAWARE_DIR``
-     - External override (currently required)
-     - SDK root; proposed default .tools/sdk/tivaware.
+     - .tools/sdk/tivaware
+     - Existing managed SDK default; explicit SDK override remains supported.
    * - ``HOST_CC``, ``TEST_SANITIZE``
      - gcc, 1
      - Native compiler and sanitizers.
@@ -117,6 +117,12 @@ Configuration
    * - ``FILE``, ``TIDY_FLAGS``, ``BROWSER``
      - Selected file, empty, xdg-open
      - Per-file actions, analysis flags and report browser.
+   * - ``ARM_TOOLCHAIN_DIR`` (proposed)
+     - .tools/toolchains/arm-none-eabi
+     - Fixed repository-managed toolchain root for default executable resolution.
+   * - ``ARM_TOOLCHAIN_CACHE_DIR`` (proposed)
+     - .tools/cache/arm-none-eabi
+     - Dedicated downloaded archive cache; lifecycle targets use the fixed project-owned path.
    * - ``ENV_PROFILE`` (proposed)
      - all
      - Selected development environment scope.
@@ -195,7 +201,7 @@ dependency files support incremental compilation.
    * - ``size``
      - Build ELF if needed and report its size.
 
-Requirements: BUILD-FW-001 through BUILD-FW-011, ENV-TOOL-001/002/005,
+Requirements: BUILD-FW-001 through BUILD-FW-012, ENV-TOOL-001/002/005,
 ENV-SUB-003, ENV-TIVA-014/016.
 
 Host verification and coverage
@@ -300,12 +306,13 @@ HTML under ``docs/_build/html/``.
 
 Requirements: BUILD-DOC-001 through BUILD-DOC-004, ENV-TOOL-008/012.
 
-Environment management (proposed)
----------------------------------
+Environment management
+----------------------
 
 Make delegates the lifecycle operations to scripts. Setup is explicitly
 requested. An ordinary build can check prerequisites but never install
-dependencies implicitly.
+dependencies implicitly. The TivaWare targets already reside in ``make/dependencies.mk``. Add the Arm toolchain targets to the same
+fragment; aggregate environment management remains proposed.
 
 .. list-table::
    :header-rows: 1
@@ -316,12 +323,24 @@ dependencies implicitly.
      - Status
    * - ``make setup-tivaware``
      - Validate and install the complete local SDK.
-     - Proposed
+     - Existing
    * - ``make check-tivaware``
-     - Read-only SDK validation.
-     - Proposed
+     - Read-only managed SDK validation.
+     - Existing
    * - ``make clean-tivaware``
      - Remove managed extracted SDK and metadata only.
+     - Existing
+   * - ``make setup-toolchain``
+     - Download or reuse a verified archive and install the managed Arm toolchain.
+     - Proposed
+   * - ``make check-toolchain``
+     - Verify the installed managed toolchain without network or cache.
+     - Proposed
+   * - ``make clean-toolchain``
+     - Remove the extracted managed toolchain and metadata only; preserve cached archives.
+     - Proposed
+   * - ``make clean-toolchain-cache``
+     - Remove the toolchain download cache only; preserve the installed compiler.
      - Proposed
    * - ``make setup``
      - Provision configured project-local dependencies and check host prerequisites.
@@ -336,28 +355,87 @@ dependencies implicitly.
      - Compile firmware.
      - Existing
 
-Illustrative delegation (not an implemented Makefile patch)::
+Illustrative delegation (TivaWare commands reflect the existing script;
+ARM and aggregate environment entries are proposed, not a patch)::
 
    setup:
        bash tools/scripts/environment.sh setup "$(ENV_PROFILE)"
    check-environment:
        bash tools/scripts/environment.sh check "$(ENV_PROFILE)"
    setup-tivaware:
-       bash tools/scripts/setup_tivaware.sh install
+       bash tools/scripts/setup_tivaware.sh --install
    check-tivaware:
-       bash tools/scripts/setup_tivaware.sh check
+       bash tools/scripts/setup_tivaware.sh --check
    clean-tivaware:
-       bash tools/scripts/setup_tivaware.sh clean
+       bash tools/scripts/setup_tivaware.sh --clean
+   setup-toolchain:
+       bash tools/scripts/setup_toolchain.sh --install
+   check-toolchain:
+       bash tools/scripts/setup_toolchain.sh --check
+   clean-toolchain:
+       bash tools/scripts/setup_toolchain.sh --clean
+   clean-toolchain-cache:
+       bash tools/scripts/setup_toolchain.sh --clean-cache
 
 Declare these targets phony, use recipe tabs in the real implementation,
-and pass effective SDK/tool overrides to check scripts explicitly.
-Keep bootstrap targets callable independently of nanopb and the ARM
-compiler. Root Makefile remains the public interface; internal .mk
+and keep managed-tool lifecycle checks separate from validation of
+explicit external build overrides. Keep bootstrap targets callable
+independently of nanopb and the ARM compiler. Root Makefile remains the public interface; internal .mk
 files for configuration, firmware, verification, documentation and
 environment can be introduced later if maintainability justifies them.
 
 Requirements: ENV-GEN-001 through ENV-GEN-012, ENV-TIVA-001 through
-ENV-TIVA-017, BUILD-OP-001/002/006/007/008.
+ENV-TIVA-017, ENV-ARM-001 through ENV-ARM-020,
+BUILD-OP-001/002/006/007/008/009/010.
+
+Arm toolchain integration (proposed)
+------------------------------------
+
+The managed toolchain uses the same project-local provisioning model as
+TivaWare, following ADR-016. The native compiler (``HOST_CC``) remains
+independent. Both Linux host distributions produce the same bare-metal
+firmware target; host selection happens in the installation script, not
+through duplicated compiler recipes.
+
+The following configuration illustrates the target design; it is not yet
+implemented::
+
+   TOOLS_DIR         := .tools
+   ARM_TOOLCHAIN_DIR := $(TOOLS_DIR)/toolchains/arm-none-eabi
+   TOOLCHAIN         ?= $(abspath $(ARM_TOOLCHAIN_DIR))/bin/arm-none-eabi-
+
+   CC      := $(TOOLCHAIN)gcc
+   CXX     := $(TOOLCHAIN)g++
+   AS      := $(TOOLCHAIN)as
+   LD      := $(TOOLCHAIN)ld
+   AR      := $(TOOLCHAIN)ar
+   OBJCOPY := $(TOOLCHAIN)objcopy
+   SIZE    := $(TOOLCHAIN)size
+
+Use the same selected prefix consistently for compilation, linking,
+conversion, size reporting and sysroot discovery. The existing
+``TOOLCHAIN`` override permits a separately managed compiler; its prefix
+includes the trailing hyphen. Actual firmware operations must validate
+the selected tools and applicable version/ABI policy. No implicit PATH
+fallback is used for the managed default, and no global PATH update is
+performed.
+
+Lifecycle targets always operate on the fixed repository-managed paths,
+regardless of an external TOOLCHAIN override. Aggregate
+``setup ENV_PROFILE=firmware`` provisions the managed compiler by explicit
+request, while ordinary firmware builds only validate prerequisites.
+Managed checks validate provenance and compatibility; an external compiler
+has separate compatibility checks and is never deleted by these targets.
+
+The current Makefile unconditionally includes nanopb rules and evaluates
+ARM_SYSROOT at parse time. The new bootstrap targets (and existing SDK
+targets) need to run in a fresh checkout without invoking the cross
+compiler. Gate compiler/submodule-dependent initialization by workflow,
+including mixed-goal handling, or separate the bootstrap entry path.
+Do not mask missing prerequisites for actual firmware operations.
+
+Requirements: ENV-ARM-009 through ENV-ARM-020, BUILD-FW-008/009/010/012,
+BUILD-OP-006/007/009/010.
 
 Hardware programming tools (proposed)
 -------------------------------------
@@ -388,11 +466,15 @@ Cleanup policy
      - All build outputs, generated protobuf sources/headers and compilation database.
    * - ``test-clean``, coverage and docs cleanup
      - Independent generated output trees.
-   * - ``clean-tivaware`` (proposed)
+   * - ``clean-tivaware`` (existing)
      - Managed SDK tree and its marker, not original installer or external SDK.
+   * - ``clean-toolchain`` (proposed)
+     - Managed compiler tree and its marker; retain the archive cache.
+   * - ``clean-toolchain-cache`` (proposed)
+     - Dedicated Arm archive cache; retain the compiler installation and all unrelated tools.
 
 No compilation cleanup removes installed tools. Requirements:
-BUILD-OP-003/004/005, ENV-GEN-010, ENV-TIVA-015.
+BUILD-OP-003/004/005/009/010, ENV-GEN-010, ENV-TIVA-015, ENV-ARM-019/020.
 
 Baseline review and pending adjustments
 ---------------------------------------
@@ -404,15 +486,19 @@ Baseline review and pending adjustments
 * The current PROTOC path is ./nanopb/generator/protoc, whereas the
   pinned submodule is third_party/nanopb. Resolve the generator from the
   configured dependency and validate its executable arrangement.
-* Introduce a managed SDK default while preserving TIVAWARE_DIR override.
-  The baseline currently expects an external SDK.
+* The managed SDK default has been introduced; preserve the explicit TIVAWARE_DIR
+  override. Introduce the equivalent managed compiler prefix and validate the
+  selected toolchain rather than silently using an unrelated system compiler.
 * Prevent stale objects when strictness, compiler, sanitizer or other
   compilation settings change without a clean build (configuration
   fingerprints, separate directories or explicit invalidation).
-* Add explicit ignore rules for .tools/ and installer directory contents.
+* The current .gitignore excludes .tools/ and the installer staging directory
+  has its own ignore file. Preserve these rules for the toolchain and cache.
 * The help text describes format as affecting project and test sources;
   FORMAT_FILES currently derives from project source/header discovery.
   Reconcile the help and intended formatting scope.
+* Pin the Arm release and both host-specific official archive URLs and checksums;
+  verify the full compiler version and expected host/target distinction.
 * Define supported tool versions and hardware configuration before
   enabling future hardware tooling.
 

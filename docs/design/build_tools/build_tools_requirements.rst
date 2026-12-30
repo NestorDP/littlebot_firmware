@@ -19,12 +19,13 @@ runtime firmware layer. Installation tutorials belong in ``getting_started/``;
 verification plans, acceptance criteria and evidence in ``verification/``.
 
 The baseline is the ``build_tools`` branch of ``NestorDP/littlebot_firmware``,
-commit ``9a0055aa3b1fd141532a93db7ed774ae6a816a35``. The requirements
+commit ``b8ae7b572e8be537347e5fb42243cd3ee52ff633``. The requirements
 specify the target design, including existing build workflows and future
 provisioning and hardware integration. Source inspection is not evidence
 of compliance. All requirements are proposed; use of "shall" indicates a
-mandatory capability within the applicable scope. Existing ENV-TIVA
-identifiers are preserved.
+mandatory capability within the applicable scope. Existing identifiers are
+preserved. The local TivaWare script and its three lifecycle targets exist
+in this baseline; the ARM toolchain installer and its targets are proposed.
 
 General environment requirements
 --------------------------------
@@ -80,7 +81,7 @@ authoritative record; documentation Python packages are specified by
      - The host shall provide GNU Make supporting grouped targets (at least 4.3 for the current syntax), a compatible shell and the required filesystem utilities.
    * - ENV-TOOL-002
      - GNU Arm Embedded Toolchain
-     - Firmware compilation shall use a compatible ``arm-none-eabi-`` GCC, binutils and target runtime supporting Cortex-M4F and the selected hard-float ABI.
+     - Firmware compilation shall use a compatible ``arm-none-eabi-`` GCC, binutils and target runtime supporting Cortex-M4F and the selected hard-float ABI. Managed provisioning is specified in ENV-ARM-001 through ENV-ARM-020.
    * - ENV-TOOL-003
      - Native GCC
      - Host tests shall use a native C11-capable toolchain with address and undefined-behavior sanitizer support when enabled.
@@ -177,6 +178,70 @@ expected installer digest.
    * - ENV-TIVA-017
      - Installer and extracted SDK contents shall not be committed or included in automated shared artifacts or caches.
 
+Arm GNU Toolchain requirements
+------------------------------
+
+The Arm GNU Toolchain provides the cross-compiler and target runtime for
+the TM4C123GH6PM bare-metal firmware. The initial managed installation
+supports Linux hosts with ``x86_64`` and ``aarch64`` architectures, provided
+the selected release publishes a compatible host distribution for each.
+The firmware target remains ``arm-none-eabi`` on both host architectures;
+it is not the Linux host compiler. The release, exact distribution URLs,
+expected GCC version and per-archive SHA256 values remain to be approved
+in the maintained manifest.
+
+Unlike TivaWare, the toolchain is intended to be downloaded automatically
+from the approved official Arm distribution server during explicit setup.
+The archive cache and the extracted installation have independent
+lifecycles. See :ref:`tools_scripts_design` for the installation design.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - ENV-ARM-001
+     - The installation script shall read the required Arm GNU Toolchain release version and the approved host-specific distribution configuration from ``tools/config/versions.env``.
+   * - ENV-ARM-002
+     - The installation script shall detect the host operating system and architecture before selecting a distribution. Initially support Linux ``x86_64`` and ``aarch64``; reject unsupported combinations with a diagnostic.
+   * - ENV-ARM-003
+     - The installation script shall select the approved bare-metal ``arm-none-eabi`` distribution matching the detected host and configured release. Reject absent or incomplete host-specific configuration.
+   * - ENV-ARM-004
+     - The installation script shall verify the availability of required download, checksum and extraction utilities before performing the corresponding operations.
+   * - ENV-ARM-005
+     - The installation script shall download an absent or invalid cached archive only from the approved official Arm distribution URL for the selected release and host, using HTTPS and retaining download errors. Network acquisition shall occur only during explicit setup.
+   * - ENV-ARM-006
+     - The installation script shall reuse previously downloaded archives only when their identity and SHA256 match the selected host-specific manifest entry. Do not redownload a valid archive.
+   * - ENV-ARM-007
+     - The installation script shall validate the archive SHA256 against the approved expected checksum before any extraction; a mismatch shall prevent installation.
+   * - ENV-ARM-008
+     - The installation script shall extract the verified archive into a fresh temporary directory within the managed workspace, preserving the complete distribution and rejecting unsafe archive paths.
+   * - ENV-ARM-009
+     - The installation script shall install the validated complete toolchain into ``.tools/toolchains/arm-none-eabi/``.
+   * - ENV-ARM-010
+     - The installation script shall validate the extracted toolchain structure, including executable compiler and binutils, target headers, libraries and runtime resources needed for the firmware.
+   * - ENV-ARM-011
+     - The installation script shall verify that the installed compiler reports the approved GCC version associated with the selected Arm GNU Toolchain release.
+   * - ENV-ARM-012
+     - The installation script shall verify the compiler target using its reported target triplet; it shall be ``arm-none-eabi``, distinct from the detected host architecture. Confirm the configured Cortex-M4F hard-float runtime is available.
+   * - ENV-ARM-013
+     - The installation script shall record the installed release, detected operating system and host architecture, selected archive identity, verified archive SHA256 and expected/reported GCC version in local installation metadata.
+   * - ENV-ARM-014
+     - The installation script shall support idempotent execution: an already valid matching installation shall be reused without downloading, extracting or replacing it, including when the cache has been removed.
+   * - ENV-ARM-015
+     - The installation script shall provide meaningful error messages, identify the failed operation and return a nonzero status on failure.
+   * - ENV-ARM-016
+     - The installation script shall operate without root privileges or sudo.
+   * - ENV-ARM-017
+     - The installation script shall preserve existing installations when download, extraction, validation or publication fails; do not silently replace incompatible or unverified toolchains.
+   * - ENV-ARM-018
+     - The installation script shall support independent, read-only installation verification using the manifest, installed metadata, required structure, compiler version and target. Verification shall not require the downloaded archive or network access.
+   * - ENV-ARM-019
+     - The installation script shall support removal of only the extracted managed toolchain and its installation metadata; provide separate removal of the managed download cache, preserving the installation and unrelated resources.
+   * - ENV-ARM-020
+     - The installation script shall avoid modifying system-wide compiler installations, host environment variables, shell startup files or package-manager state; resolve the managed executable prefix locally.
+
 Firmware build requirements
 ---------------------------
 
@@ -208,6 +273,8 @@ Firmware build requirements
      - The build shall prevent reuse of objects built with incompatible options or compiler configurations.
    * - BUILD-FW-011
      - Parallel compilation shall preserve generator and link dependencies without conflicting output writes.
+   * - BUILD-FW-012
+     - The Makefile shall resolve the managed Arm executable prefix by default and preserve an explicit ``TOOLCHAIN`` override. It shall not silently fall back to a system compiler when a managed installation is missing.
 
 Makefile operations
 -------------------
@@ -234,6 +301,10 @@ Makefile operations
      - Setup, environment validation and safe cleanup entry points shall operate before firmware-specific dependencies are provisioned.
    * - BUILD-OP-008
      - Public targets shall propagate errors from subordinate operations.
+   * - BUILD-OP-009
+     - The Makefile shall expose ``setup-toolchain``, ``check-toolchain``, ``clean-toolchain`` and ``clean-toolchain-cache`` to manage the Arm toolchain and its cache independently.
+   * - BUILD-OP-010
+     - The toolchain lifecycle targets shall operate on the project-managed installation and cache only, without requiring the ARM compiler, TivaWare, initialized submodules or other firmware build prerequisites.
 
 Code quality and host verification
 ----------------------------------
@@ -310,7 +381,8 @@ Future hardware programming and debugging
 Traceability
 ------------
 
-The two design documents map requirement groups to Makefile sections and
+The two design documents map requirement groups (including ENV-ARM-001
+through ENV-ARM-020) to Makefile sections and
 script responsibilities. Detailed requirement-to-test mappings, acceptance
 criteria and evidence belong in ``docs/verification/``. None of these
 requirements is declared verified by this document.
