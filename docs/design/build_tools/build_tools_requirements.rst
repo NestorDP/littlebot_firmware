@@ -1,0 +1,316 @@
+.. _build_tools_requirements:
+
+Build Tools Requirements
+========================
+
+:Project: Littlebot Firmware
+:Status: Proposed
+:Scope: Host-side engineering environment and build automation
+
+Purpose
+-------
+
+This document is the single authoritative requirements specification for
+the development tools, dependency provisioning and Makefile operations.
+See :ref:`makefile_design` and :ref:`tools_scripts_design` for design
+details. Following :ref:`adr_engineering_documentation_structure`, this
+cross-cutting engineering component belongs inside ``design/``, not in a
+runtime firmware layer. Installation tutorials belong in ``getting_started/``;
+verification plans, acceptance criteria and evidence in ``verification/``.
+
+The baseline is the ``build_tools`` branch of ``NestorDP/littlebot_firmware``,
+commit ``9a0055aa3b1fd141532a93db7ed774ae6a816a35``. The requirements
+specify the target design, including existing build workflows and future
+provisioning and hardware integration. Source inspection is not evidence
+of compliance. All requirements are proposed; use of "shall" indicates a
+mandatory capability within the applicable scope. Existing ENV-TIVA
+identifiers are preserved.
+
+General environment requirements
+--------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - ENV-GEN-001
+     - The development environment shall support a documented GNU/Linux host baseline.
+   * - ENV-GEN-002
+     - The environment shall define approved tool versions or compatibility constraints in a version manifest and source dependency revisions through Git submodule pins.
+   * - ENV-GEN-003
+     - Environment commands shall return a nonzero status on failure and identify missing, incompatible or invalid dependencies.
+   * - ENV-GEN-004
+     - Environment checks shall not modify files, download or install dependencies.
+   * - ENV-GEN-005
+     - Project-managed tools and installation metadata shall be isolated under ``.tools/``, separate from source dependencies and build artifacts.
+   * - ENV-GEN-006
+     - Ordinary build, test, documentation and cleanup operations shall not silently install or update dependencies.
+   * - ENV-GEN-007
+     - Environment setup shall operate without root, sudo or unattended host package-manager changes; missing system tools shall be reported for manual installation.
+   * - ENV-GEN-008
+     - Dependency checks shall be scoped to the requested workflow; unrelated optional tools shall not block it.
+   * - ENV-GEN-009
+     - A failed provisioning operation shall not publish a partial installation or destroy an existing valid installation.
+   * - ENV-GEN-010
+     - Setup and cleanup shall confine modifications to declared project-owned paths and reject unsafe destinations.
+   * - ENV-GEN-011
+     - Generated local tool installations, installer artifacts and local metadata shall be excluded from version control.
+   * - ENV-GEN-012
+     - Setup shall initialize configured project-managed dependencies and report any host prerequisite requiring developer action.
+
+Development tool requirements
+-----------------------------
+
+Tool requirements apply to the workflow shown. Exact versions not yet
+approved remain open configuration decisions. The version manifest is the
+authoritative record; documentation Python packages are specified by
+``docs/requirements.txt``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 23 32 45
+
+   * - ID
+     - Dependency
+     - Requirement
+   * - ENV-TOOL-001
+     - GNU Make and standard host utilities
+     - The host shall provide GNU Make supporting grouped targets (at least 4.3 for the current syntax), a compatible shell and the required filesystem utilities.
+   * - ENV-TOOL-002
+     - GNU Arm Embedded Toolchain
+     - Firmware compilation shall use a compatible ``arm-none-eabi-`` GCC, binutils and target runtime supporting Cortex-M4F and the selected hard-float ABI.
+   * - ENV-TOOL-003
+     - Native GCC
+     - Host tests shall use a native C11-capable toolchain with address and undefined-behavior sanitizer support when enabled.
+   * - ENV-TOOL-004
+     - Git
+     - Source dependency setup shall initialize pinned Git submodule revisions.
+   * - ENV-TOOL-005
+     - Python, protoc, nanopb generator
+     - Protocol generation shall use compatible tools and Python dependencies for the pinned nanopb version.
+   * - ENV-TOOL-006
+     - clang-format, clang-tidy, Bear
+     - Code quality workflows shall provide formatting, static analysis and compilation database generation.
+   * - ENV-TOOL-007
+     - gcov, gcovr
+     - Coverage shall use gcov compatible with the host compiler and gcovr supporting configured filters and reports.
+   * - ENV-TOOL-008
+     - Doxygen, Sphinx, Python packages
+     - Documentation generation shall use Doxygen and the Sphinx environment specified by project configuration and ``docs/requirements.txt``.
+   * - ENV-TOOL-009
+     - Bash, SHA256 utility, extractor
+     - SDK provisioning shall provide a supported shell, checksum utility and extractor compatible with the selected installer.
+   * - ENV-TOOL-010
+     - lm4flash (future)
+     - Programming integration shall provide a versioned lm4flash executable compatible with the target board.
+   * - ENV-TOOL-011
+     - OpenOCD (future)
+     - Debug integration shall provide a versioned OpenOCD installation and approved board/interface configuration.
+   * - ENV-TOOL-012
+     - Browser (optional)
+     - Report viewing shall support a configurable browser without requiring one for report generation.
+
+Source dependency requirements
+------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - ENV-SUB-001
+     - Setup shall initialize ``third_party/FreeRTOS/Source``, ``third_party/nanopb`` and ``tests/third_party/unity`` at the recorded gitlink revisions.
+   * - ENV-SUB-002
+     - Setup shall not update submodules to unpinned revisions or overwrite uncommitted developer changes.
+   * - ENV-SUB-003
+     - Each workflow shall detect missing required submodules and report their expected locations.
+
+TivaWare SDK requirements
+-------------------------
+
+Strategy A uses the complete SDK, extracted locally from a manually
+supplied installer. The initial baseline is TivaWare 2.2.0.295 per the
+repository README. The version manifest owns the approved version and
+expected installer digest.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - ENV-TIVA-001
+     - The installation script shall read the required SDK version from ``versions.env``.
+   * - ENV-TIVA-002
+     - The installation script shall verify that the required installer exists before new extraction.
+   * - ENV-TIVA-003
+     - The installation script shall validate the installer SHA256 checksum against an approved reference digest before extraction.
+   * - ENV-TIVA-004
+     - The installation script shall verify that the extraction utility is available before extraction.
+   * - ENV-TIVA-005
+     - The installation script shall extract the complete SDK into ``.tools/sdk/tivaware/``.
+   * - ENV-TIVA-006
+     - The installation script shall validate the extracted SDK structure.
+   * - ENV-TIVA-007
+     - The installation script shall record the installed SDK version and installer checksum.
+   * - ENV-TIVA-008
+     - The installation script shall support idempotent execution.
+   * - ENV-TIVA-009
+     - The installation script shall provide meaningful error messages.
+   * - ENV-TIVA-010
+     - The installation script shall operate without root privileges.
+   * - ENV-TIVA-011
+     - The installation script shall never store TI account credentials.
+   * - ENV-TIVA-012
+     - The installation script shall never automatically redistribute the SDK.
+   * - ENV-TIVA-013
+     - The installer shall be supplied manually under ``third_party/tivaware/``; setup shall not automate TI sign-in, SDK download or acceptance of vendor terms.
+   * - ENV-TIVA-014
+     - Validation shall confirm the headers, utility sources and driver library required by the firmware, and for a managed SDK validate recorded version and digest.
+   * - ENV-TIVA-015
+     - SDK cleanup shall remove only the managed extracted SDK and its metadata, preserving the original installer and external SDKs.
+   * - ENV-TIVA-016
+     - The managed SDK shall be the default after provisioning, while an explicit ``TIVAWARE_DIR`` override shall support external installations.
+   * - ENV-TIVA-017
+     - Installer and extracted SDK contents shall not be committed or included in automated shared artifacts or caches.
+
+Firmware build requirements
+---------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - BUILD-FW-001
+     - The default Makefile target shall build firmware for TM4C123GH6PM in the release configuration.
+   * - BUILD-FW-002
+     - The build shall support separate debug and release directories and reject unsupported configuration names.
+   * - BUILD-FW-003
+     - Compilation shall use C11, Cortex-M4F Thumb instruction set and a consistent hard-float ABI for the firmware and linked libraries.
+   * - BUILD-FW-004
+     - Project, generated and external source groups shall use their designated compilation rules and include paths.
+   * - BUILD-FW-005
+     - The build shall track affected source and header dependencies and regenerate required protocol outputs.
+   * - BUILD-FW-006
+     - The build shall generate ELF, BIN and MAP outputs under ``build/<configuration>/`` and provide size reporting.
+   * - BUILD-FW-007
+     - Protocol generation shall create matched nanopb C source and header outputs from the selected .proto inputs.
+   * - BUILD-FW-008
+     - Tool selection, supported build configurations and strict diagnostics shall be configurable.
+   * - BUILD-FW-009
+     - After prerequisites are available, building shall require neither network access nor connected hardware and shall propagate build errors.
+   * - BUILD-FW-010
+     - The build shall prevent reuse of objects built with incompatible options or compiler configurations.
+   * - BUILD-FW-011
+     - Parallel compilation shall preserve generator and link dependencies without conflicting output writes.
+
+Makefile operations
+-------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - BUILD-OP-001
+     - The Makefile shall expose ``setup-tivaware``, ``check-tivaware`` and ``clean-tivaware`` for the SDK lifecycle.
+   * - BUILD-OP-002
+     - The Makefile shall expose ``setup`` and ``check-environment`` to provision and validate the selected environment.
+   * - BUILD-OP-003
+     - The ``clean`` target shall remove only compilation artifacts of the selected firmware configuration, preserving sources, submodules, installers and tools.
+   * - BUILD-OP-004
+     - Dedicated cleanup targets shall independently remove test, coverage and generated documentation outputs.
+   * - BUILD-OP-005
+     - The ``distclean`` target shall remove generated build and protocol outputs without removing managed tools or original dependency inputs.
+   * - BUILD-OP-006
+     - The ``help`` target shall describe supported public targets and options without a fully provisioned environment.
+   * - BUILD-OP-007
+     - Setup, environment validation and safe cleanup entry points shall operate before firmware-specific dependencies are provisioned.
+   * - BUILD-OP-008
+     - Public targets shall propagate errors from subordinate operations.
+
+Code quality and host verification
+----------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - BUILD-QUAL-001
+     - The Makefile shall support formatting and non-mutating formatting checks, including selected-file operations.
+   * - BUILD-QUAL-002
+     - Compilation database generation shall reflect the selected firmware configuration.
+   * - BUILD-QUAL-003
+     - Static analysis shall support configuration validation and analysis of selected firmware sources.
+   * - BUILD-QUAL-004
+     - The aggregate quality target shall perform formatting checks, strict compilation, analysis and host tests.
+   * - BUILD-TEST-001
+     - Host tests shall run using Unity and controlled hardware mocks without target hardware.
+   * - BUILD-TEST-002
+     - Host verification shall support all tests, selected components, selected test files and mock/integration self-tests.
+   * - BUILD-TEST-003
+     - Host test outputs shall be isolated from firmware and incompatible instrumentation configurations.
+   * - BUILD-TEST-004
+     - Host tests shall enable address and undefined-behavior sanitizers by default where supported, with an explicit override.
+   * - BUILD-TEST-005
+     - Test execution shall summarize results and return a failing status if any selected executable fails.
+   * - BUILD-COV-001
+     - Coverage shall instrument native tests in component-specific build directories, isolated from normal or sanitizer-instrumented test outputs.
+   * - BUILD-COV-002
+     - Coverage shall support overall/component-specific filters and HTML/XML reports.
+   * - BUILD-COV-003
+     - Coverage shall evaluate configured line and branch thresholds and fail when they are unmet.
+   * - BUILD-COV-004
+     - Coverage shall prevent stale execution data from affecting results.
+
+Documentation generation
+------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - BUILD-DOC-001
+     - The Makefile shall generate Doxygen and Sphinx HTML using the repository configuration.
+   * - BUILD-DOC-002
+     - Sphinx generation shall follow Doxygen generation where source-derived API references require XML.
+   * - BUILD-DOC-003
+     - Documentation checks shall treat Sphinx warnings as failures and propagate generation errors.
+   * - BUILD-DOC-004
+     - Generated documentation shall be separated from authored sources and have dedicated view and cleanup targets.
+
+Future hardware programming and debugging
+-----------------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - BUILD-HW-001
+     - Programming and debugging shall be explicit operations, never side effects of ordinary builds or tests.
+   * - BUILD-HW-002
+     - The Makefile shall provide a programming entry point using the selected BIN and a validated lm4flash tool.
+   * - BUILD-HW-003
+     - The Makefile shall provide a debug-server entry point using OpenOCD and the approved adapter/board configuration.
+   * - BUILD-HW-004
+     - Hardware operations shall report missing devices, insufficient permissions and tool failures without changing system permissions automatically.
+
+Traceability
+------------
+
+The two design documents map requirement groups to Makefile sections and
+script responsibilities. Detailed requirement-to-test mappings, acceptance
+criteria and evidence belong in ``docs/verification/``. None of these
+requirements is declared verified by this document.
