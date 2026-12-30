@@ -123,4 +123,7 @@ docs/_build/
 # Static analysis reports
 /analysis/
 
+# Local development environment
+/.tools/
+
 # End of https://www.toptal.com/developers/gitignore/api/c,c++,visualstudiocode

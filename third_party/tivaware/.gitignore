@@ -1,0 +1,6 @@
+# Ignore proprietary SDK distribution files
+*
+
+# Preserve repository documentation
+!.gitignore
+!README.md

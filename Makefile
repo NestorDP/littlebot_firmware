@@ -23,8 +23,13 @@
 # External dependencies
 # ---------------------
 THIRD_PARTY_DIR ?= third_party
+TOOLS_DIR       := .tools
+SDK_DIR         := $(TOOLS_DIR)/sdk
+
 FREERTOS_DIR ?= $(THIRD_PARTY_DIR)/FreeRTOS
 NANOPB_DIR   ?= $(THIRD_PARTY_DIR)/nanopb
+
+TIVAWARE_DIR ?= $(SDK_DIR)/tivaware
 
 # Include the nanopb provided Makefile rules
 include $(NANOPB_DIR)/extra/nanopb.mk
