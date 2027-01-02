@@ -1,0 +1,11 @@
+# Littlebot firmware development environment
+#
+# Texas Instruments Stellaris/Tiva C LaunchPad
+# In-Circuit Debug Interface (ICDI)
+#
+# Vendor ID:  1cbe
+# Product ID: 00fd
+#
+# Grant USB access to members of the users group.
+
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1cbe", ATTR{idProduct}=="00fd", GROUP="users", MODE="0660"
