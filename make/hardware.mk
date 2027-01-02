@@ -2,7 +2,7 @@
 # -------------------------------------
 
 # Hardware tool configuration
-LM4FLASH ?= $(TOOLS_DIR)/bin/lm4flash
+LM4FLASH ?= $(TOOLS_DIR)/lm4tools/bin/lm4flash
 LM4FLASH_FLAGS ?=
 
 # Firmware artifacts

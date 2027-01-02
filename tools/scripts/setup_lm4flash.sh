@@ -13,11 +13,12 @@ TOOLS_DIR="${PROJECT_ROOT}/.tools"
 DOWNLOADS_DIR="${TOOLS_DIR}/downloads"
 CACHE_DIR="${DOWNLOADS_DIR}/lm4tools"
 
-BIN_DIR="${TOOLS_DIR}/bin"
-METADATA_DIR="${TOOLS_DIR}/metadata"
+LM4TOOLS_DIR="${TOOLS_DIR}/lm4tools"
+BIN_DIR="${LM4TOOLS_DIR}/bin"
+METADATA_DIR="${LM4TOOLS_DIR}"
 
 INSTALL_FILE="${BIN_DIR}/lm4flash"
-METADATA_FILE="${METADATA_DIR}/lm4flash.installation"
+METADATA_FILE="${METADATA_DIR}/.installation"
 
 TEMP_DIR=""
 TEMP_CACHE=""
@@ -651,13 +652,13 @@ clean_lm4flash()
 
     validate_local_paths
 
-    [[ "${INSTALL_FILE}" == "${PROJECT_ROOT}/.tools/bin/lm4flash" ]] ||
+    [[ "${INSTALL_FILE}" == "${PROJECT_ROOT}/.tools/lm4tools/bin/lm4flash" ]] ||
         die "Unsafe executable removal path."
 
-    [[ "${METADATA_FILE}" == "${PROJECT_ROOT}/.tools/metadata/lm4flash.installation" ]] ||
+    [[ "${METADATA_FILE}" == "${PROJECT_ROOT}/.tools/lm4tools/.installation" ]] ||
         die "Unsafe metadata removal path."
 
-    rm -f -- "${INSTALL_FILE}" "${METADATA_FILE}" ||
+    rm -rf -- "${LM4TOOLS_DIR}" ||
         die "Unable to remove lm4flash installation."
 
     log_success "lm4flash installation removed"
