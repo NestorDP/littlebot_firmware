@@ -35,6 +35,7 @@ TIVAWARE_DIR ?= $(SDK_DIR)/tivaware
 include $(NANOPB_DIR)/extra/nanopb.mk
 include make/dependencies.mk
 include make/toolchain.mk
+include make/hardware.mk
 
 # Toolchain
 # ---------------------
