@@ -19,13 +19,14 @@ runtime firmware layer. Installation tutorials belong in ``getting_started/``;
 verification plans, acceptance criteria and evidence in ``verification/``.
 
 The baseline is the ``build_tools`` branch of ``NestorDP/littlebot_firmware``,
-commit ``b8ae7b572e8be537347e5fb42243cd3ee52ff633``. The requirements
+commit ``80ef1331864f9325fc5f2d1f484aa3c932e92b62``. The requirements
 specify the target design, including existing build workflows and future
 provisioning and hardware integration. Source inspection is not evidence
 of compliance. All requirements are proposed; use of "shall" indicates a
 mandatory capability within the applicable scope. Existing identifiers are
-preserved. The local TivaWare script and its three lifecycle targets exist
-in this baseline; the ARM toolchain installer and its targets are proposed.
+preserved. The TivaWare and Arm GNU Toolchain installers and their
+lifecycle targets exist in this baseline; the lm4flash installer and
+programming targets are proposed.
 
 General environment requirements
 --------------------------------
@@ -105,7 +106,7 @@ authoritative record; documentation Python packages are specified by
      - SDK provisioning shall provide a supported shell, checksum utility and extractor compatible with the selected installer.
    * - ENV-TOOL-010
      - lm4flash (future)
-     - Programming integration shall provide a versioned lm4flash executable compatible with the target board.
+     - Programming integration shall provide a revision-pinned lm4flash executable compatible with the target board. Managed provisioning is specified in ENV-LM4-001 through ENV-LM4-024.
    * - ENV-TOOL-011
      - OpenOCD (future)
      - Debug integration shall provide a versioned OpenOCD installation and approved board/interface configuration.
@@ -186,9 +187,9 @@ the TM4C123GH6PM bare-metal firmware. The initial managed installation
 supports Linux hosts with ``x86_64`` and ``aarch64`` architectures, provided
 the selected release publishes a compatible host distribution for each.
 The firmware target remains ``arm-none-eabi`` on both host architectures;
-it is not the Linux host compiler. The release, exact distribution URLs,
-expected GCC version and per-archive SHA256 values remain to be approved
-in the maintained manifest.
+it is not the Linux host compiler. The current manifest pins Arm GNU Toolchain 14.3.rel1, GCC 14.3.1,
+arm-none-eabi, and one URL and SHA256 per supported host. The manifest
+remains authoritative for acquisition values.
 
 Unlike TivaWare, the toolchain is intended to be downloaded automatically
 from the approved official Arm distribution server during explicit setup.
@@ -242,6 +243,76 @@ lifecycles. See :ref:`tools_scripts_design` for the installation design.
    * - ENV-ARM-020
      - The installation script shall avoid modifying system-wide compiler installations, host environment variables, shell startup files or package-manager state; resolve the managed executable prefix locally.
 
+lm4flash requirements
+---------------------
+
+lm4flash is a host-side programming utility from the lm4tools upstream
+project. It is provisioned from a pinned source commit and built for the
+native Linux host, not the microcontroller. Initially support x86_64 and
+aarch64 Linux hosts subject to native compiler and libusb availability.
+The selected upstream revision remains to be approved and recorded in the
+version manifest.
+
+Unlike the Arm toolchain archive and TivaWare SDK, this tool is compiled
+from source. The source cache, temporary build directory and installed
+binary are independent. Firmware programming and USB permission
+configuration are not part of installation or installation verification.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - ID
+     - Requirement
+   * - ENV-LM4-001
+     - The integration shall read the required full upstream source commit identifier and approved repository URL from ``tools/config/versions.env``.
+   * - ENV-LM4-002
+     - The integration shall detect the host operating system and architecture; initially support Linux ``x86_64`` and ``aarch64``, and reject unsupported hosts.
+   * - ENV-LM4-003
+     - The integration shall verify the availability of the native host C compiler, Git, GNU Make, pkg-config and required filesystem utilities before the corresponding build or acquisition operations.
+   * - ENV-LM4-004
+     - The integration shall verify the availability of the libusb-1.0 development headers and link libraries for the detected host; report missing prerequisites without installing system packages.
+   * - ENV-LM4-005
+     - The integration shall obtain missing source code from the approved official upstream lm4tools repository during explicitly requested setup only.
+   * - ENV-LM4-006
+     - The integration shall verify the downloaded source revision against the full pinned commit and confirm the required lm4flash source tree is available before building.
+   * - ENV-LM4-007
+     - The integration shall reuse previously downloaded source code when the approved commit and source integrity checks succeed; do not fetch a revision that is already available and valid.
+   * - ENV-LM4-008
+     - The integration shall build lm4flash using the native host compiler and native libusb dependencies, independently of the Arm firmware cross-compiler.
+   * - ENV-LM4-009
+     - The integration shall perform compilation using a fresh temporary build directory populated from the verified source revision without modifying the cached source.
+   * - ENV-LM4-010
+     - The integration shall install the validated executable into ``.tools/bin/lm4flash``.
+   * - ENV-LM4-011
+     - The integration shall validate the installed executable as a regular executable file for the detected host and confirm its hardware-independent version or help operation.
+   * - ENV-LM4-012
+     - The integration shall verify that required runtime libraries, including libusb when dynamically linked, can be resolved for the installed executable.
+   * - ENV-LM4-013
+     - The integration shall record the upstream URL, pinned source commit, host operating system and architecture, compiler identity, reported tool version and installed executable identity or checksum in local metadata.
+   * - ENV-LM4-014
+     - The integration shall support idempotent installation: reuse a matching valid installation without rebuilding or downloading, including when its source cache has been removed.
+   * - ENV-LM4-015
+     - The integration shall provide meaningful diagnostics identifying the failed operation and return a nonzero status on failure.
+   * - ENV-LM4-016
+     - The integration shall perform installation without root privileges or sudo.
+   * - ENV-LM4-017
+     - The integration shall preserve existing installations if source acquisition, compilation, validation or publication fails; never silently replace an incompatible or unverified installation.
+   * - ENV-LM4-018
+     - The integration shall support independent, read-only installation verification without source cache, native build tools or network access, using the manifest, metadata, executable identity and runtime validation.
+   * - ENV-LM4-019
+     - The integration shall support removal of the managed executable and its associated installation metadata, preserving other executables and the source cache.
+   * - ENV-LM4-020
+     - The integration shall support independent removal of cached lm4flash source code while preserving the installed executable, metadata and other tools.
+   * - ENV-LM4-021
+     - The integration shall avoid modifying system-wide installations, global environment variables, shell startup files or host package-manager state.
+   * - ENV-LM4-022
+     - The integration shall support explicit firmware programming through the Makefile using the selected firmware BIN artifact and a validated lm4flash executable; propagate programming failures.
+   * - ENV-LM4-023
+     - The integration shall keep USB permission configuration separate from tool installation; do not automatically install udev rules, change device permissions or request elevated privileges.
+   * - ENV-LM4-024
+     - The integration shall perform installation verification without requiring connected hardware; do not open a programmer, enumerate USB devices or program firmware during installation checks.
+
 Firmware build requirements
 ---------------------------
 
@@ -274,7 +345,7 @@ Firmware build requirements
    * - BUILD-FW-011
      - Parallel compilation shall preserve generator and link dependencies without conflicting output writes.
    * - BUILD-FW-012
-     - The Makefile shall resolve the managed Arm executable prefix by default and preserve an explicit ``TOOLCHAIN`` override. It shall not silently fall back to a system compiler when a managed installation is missing.
+     - The Makefile shall resolve the managed Arm executable prefix by default and preserve an explicit ``CROSS_COMPILE`` override. It shall not silently fall back to a system compiler when a managed installation is missing.
 
 Makefile operations
 -------------------
@@ -305,6 +376,8 @@ Makefile operations
      - The Makefile shall expose ``setup-toolchain``, ``check-toolchain``, ``clean-toolchain`` and ``clean-toolchain-cache`` to manage the Arm toolchain and its cache independently.
    * - BUILD-OP-010
      - The toolchain lifecycle targets shall operate on the project-managed installation and cache only, without requiring the ARM compiler, TivaWare, initialized submodules or other firmware build prerequisites.
+   * - BUILD-OP-011
+     - The Makefile shall expose ``setup-lm4flash``, ``check-lm4flash``, ``clean-lm4flash`` and ``clean-lm4flash-cache`` for independent management of the native tool and its cached source.
 
 Code quality and host verification
 ----------------------------------
@@ -360,8 +433,8 @@ Documentation generation
    * - BUILD-DOC-004
      - Generated documentation shall be separated from authored sources and have dedicated view and cleanup targets.
 
-Future hardware programming and debugging
------------------------------------------
+Hardware programming and debugging
+----------------------------------
 
 .. list-table::
    :header-rows: 1
@@ -382,7 +455,7 @@ Traceability
 ------------
 
 The two design documents map requirement groups (including ENV-ARM-001
-through ENV-ARM-020) to Makefile sections and
+through ENV-ARM-020 and ENV-LM4-001 through ENV-LM4-024) to Makefile sections and
 script responsibilities. Detailed requirement-to-test mappings, acceptance
 criteria and evidence belong in ``docs/verification/``. None of these
 requirements is declared verified by this document.

@@ -15,10 +15,10 @@ operations. Normative requirements are in :ref:`build_tools_requirements`;
 public Makefile entry points are defined in :ref:`makefile_design`.
 
 The reviewed ``build_tools`` branch at commit
-``b8ae7b572e8be537347e5fb42243cd3ee52ff633`` contains the TivaWare setup script,
-version manifest and Makefile lifecycle targets. The Arm toolchain
-installer, aggregate environment and future hardware scripts below are
-proposed. Repository layout follows ADR-016.
+``80ef1331864f9325fc5f2d1f484aa3c932e92b62`` contains the TivaWare and Arm toolchain installers,
+version manifest and Makefile lifecycle targets. The lm4flash installer,
+aggregate environment and OpenOCD integration below are proposed.
+Repository layout follows ADR-016.
 
 Proposed repository layout
 --------------------------
@@ -34,8 +34,8 @@ Proposed repository layout
    |       |-- environment.sh
    |       |-- setup_submodules.sh
    |       |-- setup_tivaware.sh      # existing
-   |       |-- setup_toolchain.sh     # proposed
-   |       |-- setup_lm4flash.sh      # future
+   |       |-- setup_toolchain.sh     # existing
+   |       |-- setup_lm4flash.sh      # proposed
    |       |-- setup_openocd.sh       # future
    |       +-- common.sh
    |-- third_party/
@@ -47,10 +47,15 @@ Proposed repository layout
    |-- .tools/                       # ignored local installations
    |   |-- sdk/tivaware/
    |   |   +-- .installation
-   |   |-- toolchains/arm-none-eabi/ # proposed, complete distribution
+   |   |-- toolchains/arm-none-eabi/ # existing, complete distribution
    |   |   +-- .installation
-   |   |-- cache/arm-none-eabi/      # proposed, verified archives
+   |   |-- downloads/
+   |   |   |-- arm-gnu/             # existing archive cache
+   |   |   +-- lm4flash/            # proposed source cache
    |   |-- bin/
+   |   |   +-- lm4flash             # proposed native executable
+   |   |-- metadata/
+   |   |   +-- lm4flash.installation # proposed metadata
    |   |-- src/
    |   |-- build/
    |   |-- state/
@@ -61,7 +66,8 @@ The scripts and nonsecret manifest are tracked in tools/. The SDK input
 directory tracks its ignore policy or a project-owned placeholder; vendor installers
 and the entire .tools/ tree are ignored. The installed SDK location is
 fixed by Strategy A. The Arm installation and cache are independent,
-ignored project-managed directories. The hardware layout remains proposed.
+ignored project-managed directories. The lm4flash source cache, native
+binary and metadata are proposed.
 
 Version manifest
 ----------------
@@ -76,27 +82,24 @@ and ``TIVAWARE_SHA256``. The current release is 2.2.0.295 and installer
 SW-TM4C-2.2.0.295.exe. Its maintained checksum is authoritative in
 versions.env rather than duplicated here.
 
-Proposed Arm manifest fields (illustrative placeholders, not executable
-configuration)::
+The existing Arm manifest uses ``ARM_GNU_VERSION`` (14.3.rel1),
+``ARM_GNU_GCC_VERSION`` (14.3.1), ``ARM_GNU_TARGET`` (arm-none-eabi),
+``ARM_GNU_BASE_URL`` and the host-specific ``ARM_GNU_ARCHIVE_X86_64``,
+``ARM_GNU_URL_X86_64``, ``ARM_GNU_SHA256_X86_64`` and corresponding
+AARCH64 entries. The manifest is authoritative for URLs and digests.
 
-   ARM_TOOLCHAIN_VERSION=<approved-Arm-release>
-   ARM_TOOLCHAIN_GCC_VERSION=<expected-GCC-full-version>
+Proposed lm4flash fields (illustrative; not runnable configuration)::
 
-   ARM_TOOLCHAIN_ARCHIVE_X86_64=<official-linux-x86_64-archive>
-   ARM_TOOLCHAIN_URL_X86_64=<official-HTTPS-distribution-URL>
-   ARM_TOOLCHAIN_SHA256_X86_64=<approved-64-hex-digest>
+   LM4FLASH_REPOSITORY="https://github.com/utzig/lm4tools.git"
+   LM4FLASH_REVISION="<approved-full-commit-id>"
 
-   ARM_TOOLCHAIN_ARCHIVE_AARCH64=<official-linux-aarch64-archive>
-   ARM_TOOLCHAIN_URL_AARCH64=<official-HTTPS-distribution-URL>
-   ARM_TOOLCHAIN_SHA256_AARCH64=<approved-64-hex-digest>
-
-Release identity and GCC-reported version are distinct fields. The
-architecture-specific entries must refer to the same approved release
-and bare-metal target, with independent SHA256 values. If necessary,
-a reviewed host-specific expected GCC version can accompany each tuple.
-Choose the exact release and verify its distributions against Arm's
-official release information before enabling setup. No versions,
-archive names, URLs or hashes are invented here.
+Pin a reviewed immutable commit, not a branch or mutable tag. The
+upstream repository is the lm4tools project, of which lm4flash is one
+component. The chosen commit is intentionally unspecified until reviewed.
+If an expected tool-reported version is recorded, keep it separate from
+the source revision; a version banner alone does not prove commit identity.
+Source commit verification binds the build input to the recorded Git
+object, not to a separate independently authenticated signature.
 
 Validate the required fields, basename syntax, HTTPS origin and digest
 format before use; never derive the expected digest from the same
@@ -121,7 +124,7 @@ Script inventory
      - Existing
      - Install/check/clean the complete locally managed SDK.
    * - ``setup_toolchain.sh``
-     - Proposed
+     - Existing
      - Host detection, archive acquisition/cache verification and Arm toolchain install/check/clean/cache-clean.
    * - ``setup_submodules.sh``
      - Proposed
@@ -130,8 +133,8 @@ Script inventory
      - Proposed
      - Coordinate setup and read-only environment checks by profile.
    * - ``setup_lm4flash.sh``
-     - Future
-     - Provision/check the approved lm4flash tool.
+     - Proposed
+     - Acquire and verify pinned source; build, install, check and clean the native tool and its independent source cache.
    * - ``setup_openocd.sh``
      - Future
      - Provision/check OpenOCD and its required resources.
@@ -184,7 +187,7 @@ without modification or downloads. Proposed profiles:
    * - docs
      - Doxygen, Sphinx and configured Python packages.
    * - hardware
-     - Approved lm4flash and OpenOCD tools (future).
+     - Native lm4flash build/runtime prerequisites and OpenOCD when implemented; no USB hardware required for setup/check.
    * - all
      - All configured, implemented profiles, not unavailable future features.
 
@@ -353,8 +356,8 @@ shared caches or artifacts.
 Requirements: ENV-TIVA-001 through ENV-TIVA-017, ENV-GEN-003 through
 ENV-GEN-011, ENV-TOOL-009, BUILD-OP-001.
 
-Arm GNU Toolchain lifecycle (proposed)
---------------------------------------
+Arm GNU Toolchain lifecycle
+---------------------------
 
 Script: ``tools/scripts/setup_toolchain.sh``. Follow the TivaWare
 command-line convention and separation of install, check and clean.
@@ -362,7 +365,7 @@ Unlike the SDK installer, the Arm archive is acquired automatically
 from the approved official Arm distribution server during explicit
 setup and retained locally for reuse.
 
-.. list-table:: Proposed interface
+.. list-table:: Existing Arm lifecycle interface
    :header-rows: 1
    :widths: 24 46 30
 
@@ -405,16 +408,16 @@ downloader, extractor or cache.
      - Responsibility
    * - ``tools/config/versions.env``
      - Tracked release and host-specific archive identity and digest.
-   * - ``.tools/cache/arm-none-eabi/<release>/<host>/<archive>``
-     - Cached approved distribution archives; ignored.
-   * - ``.tools/toolchains/.arm-none-eabi.XXXXXX``
+   * - ``.tools/downloads/arm-gnu/<archive>``
+     - Existing cached approved distribution archives; ignored.
+   * - ``.tools/toolchains/.arm-gnu.XXXXXX``
      - Temporary same-filesystem staging; remove on exit.
    * - ``.tools/toolchains/arm-none-eabi/``
      - Complete extracted toolchain (fixed publication path).
    * - ``.tools/toolchains/arm-none-eabi/.installation``
      - Local installation provenance and compatibility data.
 
-The cache path convention and manifest variable names are proposed.
+The cache path and manifest variable names reflect the implementation.
 No environment-wide PATH adjustment, package installation or root
 privileges are needed. The Makefile resolves the managed prefix.
 
@@ -566,13 +569,13 @@ Write the local marker only after staging validation. It records the
 approved distribution and actual validated compiler identity. Example
 schema (placeholders intentionally omitted from runnable configuration)::
 
-   ARM_TOOLCHAIN_VERSION=<approved-release>
-   ARM_TOOLCHAIN_HOST_OS=Linux
-   ARM_TOOLCHAIN_HOST_ARCH=<detected-architecture>
-   ARM_TOOLCHAIN_ARCHIVE=<approved-basename>
-   ARM_TOOLCHAIN_SHA256=<verified-digest>
-   ARM_TOOLCHAIN_GCC_VERSION=<verified-GCC-version>
-   ARM_TOOLCHAIN_TARGET=arm-none-eabi
+   ARM_GNU_VERSION=14.3.rel1
+   ARM_GNU_GCC_VERSION=14.3.1
+   ARM_GNU_TARGET=arm-none-eabi
+   HOST_OS=Linux
+   HOST_ARCH=<detected-architecture>
+   ARCHIVE=<approved-basename>
+   SHA256=<verified-digest>
    INSTALLED_AT=<UTC-timestamp>
 
 The marker is produced by the installer, not manually supplied or
@@ -594,8 +597,8 @@ the manifest, return a nonzero status with the mismatched field.
 External compiler override
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The Makefile may explicitly override TOOLCHAIN to select a different
-compiler prefix. The lifecycle script manages only the fixed local
+The Makefile may explicitly override CROSS_COMPILE or TOOLCHAIN_DIR
+to select a different compiler prefix. The lifecycle script manages only the fixed local
 installation, not an external compiler selected by the developer.
 The normal firmware build validates the chosen prefix against its
 compatibility policy separately; the managed check never claims an
@@ -619,21 +622,285 @@ missing toolchain resources and incompatible compiler versions/targets.
 A failed operation never reports success, publishes a partial
 installation, or modifies the existing valid installation.
 
+The lifecycle exists in the reviewed script. The current checks verify
+required executables, metadata, GCC version, target and release banner.
+Runtime/multilib resource checks, serialized mutation, stricter archive
+path auditing and post-publication rollback described above are target
+design enhancements, not verified implementation claims.
+
 Requirements: ENV-ARM-001 through ENV-ARM-020, ENV-GEN-002 through
 ENV-GEN-012, ENV-TOOL-002, BUILD-FW-012, BUILD-OP-009/010.
 
+lm4flash lifecycle (proposed)
+-----------------------------
+
+Script: ``tools/scripts/setup_lm4flash.sh``. The script follows the
+TivaWare and Arm toolchain lifecycle convention but builds the utility
+natively from pinned upstream source. The official upstream repository
+is https://github.com/utzig/lm4tools; the lm4flash-specific Makefile uses
+the host C compiler and pkg-config to obtain libusb-1.0 flags.
+Select and review a full commit in versions.env before implementation;
+the currently reviewed upstream command behavior is not a source pin.
+
+.. list-table:: Proposed command-line interface
+   :header-rows: 1
+   :widths: 24 46 30
+
+   * - Operation
+     - Responsibility
+     - Make target
+   * - --install (default)
+     - Detect host; verify/reuse source; build, validate and install.
+     - setup-lm4flash
+   * - --check
+     - Read-only installed executable and dependency validation.
+     - check-lm4flash
+   * - --clean
+     - Remove managed executable and corresponding metadata only.
+     - clean-lm4flash
+   * - --clean-cache
+     - Remove dedicated lm4flash source cache only.
+     - clean-lm4flash-cache
+   * - -h, --help
+     - Display supported operations without provisioning prerequisites.
+     - Direct script invocation
+
+Inputs, outputs and dependencies
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Input or path
+     - Responsibility
+   * - ``tools/config/versions.env``
+     - Approved upstream repository URL and exact full commit.
+   * - ``HOST_CC``
+     - Native compiler selector (default gcc); never the firmware compiler prefix.
+   * - ``.tools/downloads/lm4flash/lm4tools.git/``
+     - Proposed dedicated bare Git object cache of approved source revisions.
+   * - ``.tools/build/.lm4flash.XXXXXX/``
+     - Fresh temporary build tree; discarded after use.
+   * - ``.tools/bin/lm4flash``
+     - Final installed host executable.
+   * - ``.tools/metadata/lm4flash.installation``
+     - Provenance, compatibility and installed executable SHA256.
+   * - ``.tools/state/lm4flash.lock``
+     - Proposed synchronization location outside executable and source cache.
+
+The initial host policy is Linux x86_64 and aarch64.
+Build prerequisites: Bash, Git, GNU Make, native C compiler/linker,
+pkg-config, libusb-1.0 development headers and link libraries,
+sha256sum and standard filesystem utilities. Ubuntu/Debian package
+names may be documented in getting_started/; do not automatically
+install them. Verify ``pkg-config --exists libusb-1.0`` and the native
+compile/link capability when building. A successful pkg-config query
+alone does not prove that the selected compiler can link the native
+library. Verify the selected compiler is native and rejects inadvertent
+cross-compiler selection. The installer does not use the Arm compiler,
+TivaWare or initialized firmware submodules.
+
+Independent check needs neither Git, GNU Make, a compiler nor the
+libusb development headers. It requires only the installed binary,
+its runtime dependencies, metadata, manifest and appropriate read-only
+validation utilities. Hardware access is not a prerequisite.
+
+Host detection and source selection
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use uname -s and uname -m for host detection. Reject unsupported systems
+or architectures. The pinned revision is shared between the two
+supported Linux hosts, while the generated executable is host-specific.
+Record the host architecture and OS in metadata; an installation
+copied from a different host must not pass validation.
+
+Validate the manifest URL against the approved upstream and the full
+commit format before acquisition. Do not clone an arbitrary repository,
+follow a moving branch for reproducibility, or use a short ambiguous
+revision. Explicit setup may use network access only to obtain the
+approved source. Check and cleanup never acquire source.
+
+Installation sequence
+~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+   Resolve managed paths / load manifest / detect host
+                           |
+                           v
+   Matching valid binary + metadata already installed?
+            | yes                       | no
+            v                           v
+       Return success          Existing incompatible files?
+                                | yes              | no
+                                v                  v
+                          Fail; preserve      Check build tools and libusb
+                                                    |
+                                                    v
+                                          Valid pinned source cached?
+                                            | yes          | no
+                                            |              v
+                                            |        Fetch approved upstream
+                                            +--------------+
+                                                           |
+                                                           v
+                                            Verify exact commit and tree
+                                                           |
+                                                           v
+                                            Export into temporary build tree
+                                                           |
+                                                           v
+                                            Compile with native HOST_CC
+                                                           |
+                                                           v
+                                            Validate binary / runtime / -V
+                                                           |
+                                                           v
+                                            Stage metadata and publish
+                                                           |
+                                                           v
+                                            Independent final check
+
+The idempotent fast path checks the installed binary, provenance and
+runtime before checking build prerequisites. It succeeds without source
+cache or network when the matching installation is usable. If an existing
+executable or metadata is incompatible or incomplete, stop and report the
+required explicit cleanup or inspection; do not overwrite it silently.
+
+Source cache and revision verification
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use a dedicated managed Git object cache. At acquisition, initialize a
+bare repository or fetch into the dedicated cache using the approved
+remote. Verify the configured remote, exact full commit identity and
+presence of the required lm4flash source/Makefile. Validate relevant
+Git objects and reject incomplete or corrupt cached content. When the
+approved commit and required tree are valid locally, reuse them without
+fetching. If cache is absent or invalid, acquire/repair only during
+explicit install; do not allow a failed fetch to invalidate an existing
+executable or a valid prior cache. No user-owned checkout is modified.
+
+Export only the verified commit tree into a fresh temporary build
+directory. For example git archive of the verified commit avoids
+untracked and locally modified checkout content. Ensure the build input
+really contains required sources and any approved pinned dependencies.
+Reject archive/path escapes and unexpected symbolic links. Do not
+execute any unreviewed source revision.
+
+Native compilation
+~~~~~~~~~~~~~~~~~~
+
+Use the upstream lm4flash subdirectory, not the whole lm4tools project.
+After exporting the verified source, an illustrative command is::
+
+   make -C "<temporary-source-tree>/lm4flash" CC="<native-compiler>" release
+
+Confirm the target name and command at the pinned revision. The native
+link must resolve libusb-1.0; do not inherit firmware CFLAGS or use
+arm-none-eabi-gcc. Stage only the resulting lm4flash executable and
+locally generated metadata, not other lm4tools binaries. Do not use an
+upstream system-wide install target or sudo. The cached Git objects
+remain unchanged by compilation. A build failure leaves no published
+partial executable.
+
+Executable and runtime validation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Validate the candidate is a regular, executable native binary in its
+expected location. Verify its host executable format and required
+runtime library resolution (for a trusted native Linux binary, inspect
+dynamic dependencies and reject missing libraries). libusb is a runtime
+dependency for the normal dynamic build; do not require one particular
+filename if the chosen link policy is different. Record the actual
+compiler identity at build time; it need not be present during check.
+
+The inspected upstream source implements a hardware-independent
+version operation (-V) and help (-h) prior to USB initialization. Use
+the approved revision's non-programming version operation to confirm
+the executable runs and returns success without a device. Do not
+invoke lm4flash with a firmware image during setup/check. The lowercase
+-v option enables verification during actual programming; it is not
+the version query. Reconfirm the option behavior at pin approval.
+
+Installation metadata and independent verification
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use an independent metadata file rather than writing into the shared
+bin directory. Example schema (illustrative)::
+
+   LM4FLASH_REPOSITORY=https://github.com/utzig/lm4tools.git
+   LM4FLASH_REVISION=<approved-full-commit>
+   HOST_OS=Linux
+   HOST_ARCH=<detected-host-architecture>
+   HOST_CC=<native-compiler-identity>
+   LM4FLASH_VERSION=<reported-version>
+   EXECUTABLE_SHA256=<verified-executable-digest>
+   INSTALLED_AT=<UTC-timestamp>
+
+Treat metadata as data, not a script. Record the executable digest
+after candidate validation; compare with the actual installed file
+during independent verification. The metadata describes provenance
+but is not a cryptographic signature of the build process.
+
+Stage the executable and metadata on the destination filesystem,
+serialize concurrent mutations using a fixed lock outside the managed
+paths, verify neither final pathname already exists, and publish using
+safe atomic moves without replacing existing files. Because executable
+and metadata are separate files, the pair is considered valid only
+after both are published and checked. On failure or interruption,
+clean up only files created by the current operation; do not remove
+an earlier installation. A power-loss partial pair is invalid and
+requires explicit cleanup. A read-only check must not create missing
+locks, directories, caches or metadata.
+
+--check validates manifest identity, host, recorded commit, executable
+SHA256, regular executable status and runtime resolution, then runs
+the hardware-independent version query. It requires neither source
+cache, network, compiler nor USB device. If tool-reported version
+differs from the metadata or any required runtime library is missing,
+return a failing diagnostic. Checking the locally recorded commit and
+digest is a provenance consistency check, not a reconstruction of
+source-to-binary proof.
+
+Cleanup and failure handling
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+--clean removes only .tools/bin/lm4flash and its metadata; preserve all
+other executables, installed SDKs, compilers and source cache. --clean-cache
+removes only the dedicated .tools/downloads/lm4flash/ tree; preserve
+the executable and metadata. Both operations are independently
+idempotent. Resolve the fixed repository-owned destinations, reject
+unsafe paths and symlink traversal, and do not recursively delete
+the shared .tools/bin, metadata or downloads directories.
+
+Diagnostic cases include missing manifest entries, unsupported host,
+missing native build utilities or libusb development files, invalid
+revision/cache, acquisition error, build/link failure, wrong-host
+binary, missing runtime library, incompatible existing installation,
+wrong executable digest and unsafe cleanup paths. Return nonzero on
+failure; never report a partial installation as successful.
+
+Programming and USB permissions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The installer does not enumerate USB devices or program the board.
+The explicit Makefile flash target owns the invocation of the selected
+firmware BIN, validated lm4flash binary and optional serial selector.
+Separate developer instructions may describe host USB permission
+configuration; do not copy udev rules, run sudo, change device nodes
+or grant global access automatically. A device-access failure during
+flash is reported separately from a valid tool installation.
+Hardware-independent verification is not evidence of a successful
+flash to a physical target.
+
+Requirements: ENV-LM4-001 through ENV-LM4-024, ENV-GEN-001 through
+ENV-GEN-012, ENV-TOOL-010, BUILD-OP-007/008/011,
+BUILD-HW-001/002/004. Detailed tests and evidence belong in
+docs/verification/.
+
 Future hardware-tool scripts
 ----------------------------
-
-setup_lm4flash.sh
-~~~~~~~~~~~~~~~~~
-
-Install mode resolves the approved lm4tools source revision or release,
-checks build prerequisites and provisions a local executable (proposed
-.tools/bin/lm4flash). Check mode validates selected executable,
-version/revision and basic execution capability without opening USB
-hardware. Exact build method, source and version are pending.
-The script neither flashes firmware nor installs host USB rules.
 
 setup_openocd.sh
 ~~~~~~~~~~~~~~~~
@@ -645,27 +912,30 @@ resource files, not simply the executable. Check mode validates version
 and board/adapter configuration without connecting hardware.
 The script does not start a debug server or change permissions.
 
-Both scripts use reviewed versions, local installation, safe staging
-and clear provenance. Explicit external-tool overrides may be checked
+The future OpenOCD script uses reviewed versions, local installation,
+safe staging and clear provenance. Explicit external-tool overrides may be checked
 but are outside installation/cleanup ownership. Makefile hardware
 targets perform opted-in device operations separately.
 
-Requirements: ENV-TOOL-010/011, ENV-GEN-002 through ENV-GEN-012,
-BUILD-HW-001 through BUILD-HW-004.
+Requirements: ENV-TOOL-011, ENV-GEN-002 through ENV-GEN-012,
+BUILD-HW-001/003/004.
 
 Implementation sequence
 -----------------------
 
-#. Preserve the implemented TivaWare manifest, SDK lifecycle and Makefile
-   targets; verify them against their requirements.
-#. Approve the Arm release and per-host archive identities and checksums.
-#. Implement and verify setup_toolchain.sh install/check/clean/clean-cache
-   modes and reuse shared helpers where practical.
-#. Add Makefile toolchain targets and managed executable prefix; resolve
-   bootstrap dependencies before fresh-checkout testing.
+#. Preserve and verify the existing TivaWare and Arm toolchain
+   lifecycle scripts, manifest and Makefile targets.
+#. Review and approve the immutable lm4tools revision and the native
+   build/runtime prerequisites for Linux x86_64 and aarch64.
+#. Implement and verify setup_lm4flash.sh install/check/clean/clean-cache,
+   using the dedicated source cache, temporary native build and metadata.
+#. Add lifecycle targets to make/dependencies.mk and resolve bootstrap
+   dependencies on a fresh checkout.
+#. Add explicit flash target, document USB permission setup separately
+   and perform physical-device programming verification.
 #. Implement submodule lifecycle and aggregate environment orchestration.
-#. Select hardware tool versions, provisioning strategies and board configuration.
-#. Implement future hardware tool scripts and public hardware targets.
+#. Select the future OpenOCD version, provisioning strategy and board
+   configuration; implement and verify its lifecycle separately.
 
 Detailed verification procedures and evidence belong in
 docs/verification/, not in this design document.
